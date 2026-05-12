@@ -613,7 +613,7 @@ const state = {
     B: { components: [], wires: [], compIdCounter: 0, wireIdCounter: 0, selectedComp: null, wireStart: null, compDefs: COMP_DEFS_B },
 };
 let contextTarget = null;
-let temperature = 26, humidity = 60, windowAngle = 90, windowMode = "auto"; var pressedButton = "";
+let temperature = 26, humidity = 60, windowAngle = 90, windowMode = "auto", threshold = 30; var pressedButton = "";
 let blocklyWorkspace = null;
 var wsStateA = null, wsStateB = null;
 let isBlankMode = false;
@@ -1647,7 +1647,13 @@ function loadDemoToWorkspace(xml) {
 
 function loadDemoA() {
     var xml = ''
-    +'<block type="on_temp_update" x="20" y="20"><statement name="DO">'
+    +'<block type="on_program_start_a" x="20" y="20"><statement name="DO">'
+    +'<block type="wifi_connect_a"><field name="SSID">IoT-Network</field><field name="PASS">12345678</field><next>'
+    +'<block type="mqtt_connect_a"><field name="BROKER">mqtt://broker.local</field><next>'
+    +'<block type="mqtt_subscribe_a"><field name="TOPIC">window/mode</field><next>'
+    +'<block type="mqtt_subscribe_a"><field name="TOPIC">window/command</field></block>'
+    +'</next></block></next></block></next></block></statement></block>'
+    +'<block type="on_temp_update" x="20" y="200"><statement name="DO">'
     +'<block type="lcd_print_a"><value name="TEXT"><block type="get_temperature"></block></value><next>'
     +'<block type="mqtt_publish_a"><field name="TOPIC">sensor/temperature</field>'
     +'<value name="PAYLOAD"><block type="get_temperature"></block></value><next>'
@@ -1668,7 +1674,12 @@ function loadDemoA() {
 
 function loadDemoB() {
     var xml = ''
-    +'<block type="on_button_press" x="20" y="20"><statement name="DO">'
+    +'<block type="on_program_start_b" x="20" y="20"><statement name="DO">'
+    +'<block type="wifi_connect_b"><field name="SSID">IoT-Network</field><field name="PASS">12345678</field><next>'
+    +'<block type="mqtt_connect_b"><field name="BROKER">mqtt://broker.local</field><next>'
+    +'<block type="mqtt_subscribe_b"><field name="TOPIC">sensor/temperature</field></block>'
+    +'</next></block></next></block></statement></block>'
+    +'<block type="on_button_press" x="20" y="180"><statement name="DO">'
     +'<block type="lcd_print_b"><value name="TEXT"><block type="get_button"></block></value><next>'
     +'<block type="controls_if"><mutation elseif="2" else="1"></mutation>'
     +'<value name="IF0"><block type="text_equals"><value name="A"><block type="get_button"></block></value>'
