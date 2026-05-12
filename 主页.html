@@ -1,0 +1,221 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>教学智能仿真系统</title>
+<style>
+*{margin:0;padding:0;box-sizing:border-box}
+body{
+    font-family:'PingFang SC','Microsoft YaHei',sans-serif;
+    background:linear-gradient(135deg,#0c1a2b 0%,#1a3a4a 40%,#1a4a5a 100%);
+    min-height:100vh;display:flex;flex-direction:column;align-items:center;overflow-y:auto;
+}
+.header{
+    width:100%;max-width:1200px;padding:24px 30px 16px;
+    display:flex;align-items:center;gap:16px;
+}
+.logo{
+    width:64px;height:64px;border-radius:50%;flex-shrink:0;
+    background:linear-gradient(135deg,#3498db,#2ecc71);
+    display:flex;align-items:center;justify-content:center;
+    font-size:2.2rem;color:#fff;
+    box-shadow:0 4px 20px rgba(52,152,219,0.5);
+}
+.header h1{color:#fff;font-size:1.5rem;letter-spacing:2px}
+.header .sep{flex:1}
+
+/* 登录区域 */
+.login-area{
+    width:100%;max-width:500px;margin:10px auto 0;
+    display:flex;align-items:center;gap:10px;
+    padding:14px 20px;
+    background:rgba(255,255,255,0.06);border-radius:12px;
+    border:1px solid rgba(255,255,255,0.1);
+}
+.login-area.hidden{display:none}
+.login-area .login-icon{font-size:1.6rem}
+.login-area input{
+    flex:1;min-width:0;padding:10px 14px;border-radius:8px;
+    border:1.5px solid rgba(255,255,255,0.2);background:rgba(255,255,255,0.08);
+    color:#fff;font-size:0.85rem;outline:none;transition:0.2s;
+}
+.login-area input::placeholder{color:rgba(255,255,255,0.4)}
+.login-area input:focus{border-color:#3498db;background:rgba(255,255,255,0.12)}
+.login-area .btn-login{
+    padding:10px 24px;border-radius:8px;border:none;
+    background:linear-gradient(135deg,#3498db,#2ecc71);
+    color:#fff;font-size:0.9rem;font-weight:700;cursor:pointer;transition:0.2s;white-space:nowrap;
+}
+.login-area .btn-login:hover{transform:translateY(-1px);box-shadow:0 4px 15px rgba(52,152,219,0.5)}
+.login-hint{color:rgba(255,255,255,0.4);font-size:0.68rem;text-align:center;margin-top:8px}
+
+/* 已登录状态栏 */
+.user-bar{
+    width:100%;max-width:1200px;padding:6px 30px;
+    display:flex;align-items:center;gap:10px;
+}
+.user-bar.hidden{display:none}
+.user-bar .user-info{color:#ddd;font-size:0.85rem}
+.user-bar .btn-logout{
+    padding:5px 16px;border-radius:20px;border:1.5px solid rgba(255,255,255,0.3);
+    background:transparent;color:#fff;cursor:pointer;font-size:0.78rem;transition:0.2s;
+}
+.user-bar .btn-logout:hover{background:rgba(255,255,255,0.1)}
+
+/* 实验卡片 */
+.container{width:100%;max-width:1200px;padding:0 30px 40px}
+.container.hidden{display:none}
+.container .section-title{color:#fff;font-size:1.05rem;margin:10px 0 20px;letter-spacing:1px}
+.experiment-grid{display:grid;grid-template-columns:repeat(4,1fr);gap:20px}
+@media(max-width:900px){.experiment-grid{grid-template-columns:repeat(2,1fr)}}
+@media(max-width:500px){.experiment-grid{grid-template-columns:1fr}}
+.exp-card{
+    background:rgba(255,255,255,0.08);backdrop-filter:blur(10px);
+    border-radius:16px;padding:28px 20px;text-align:center;
+    cursor:pointer;transition:0.3s;text-decoration:none;display:block;
+    border:1.5px solid rgba(255,255,255,0.1);
+}
+.exp-card:hover{
+    transform:translateY(-4px);background:rgba(255,255,255,0.15);
+    border-color:rgba(255,255,255,0.3);box-shadow:0 12px 30px rgba(0,0,0,0.3);
+}
+.exp-card .exp-icon{font-size:3rem;margin-bottom:10px}
+.exp-card .exp-num{font-size:0.7rem;color:rgba(255,255,255,0.5);letter-spacing:1px}
+.exp-card .exp-title{color:#fff;font-size:0.95rem;font-weight:700;margin:6px 0}
+.exp-card .exp-desc{color:rgba(255,255,255,0.6);font-size:0.72rem;line-height:1.4}
+.exp-card.blank{border-style:dashed;border-color:rgba(255,255,255,0.2)}
+.exp-card.highlight{background:rgba(46,204,113,0.12);border-color:rgba(46,204,113,0.3)}
+</style>
+</head>
+<body>
+
+<div class="header">
+    <div class="logo">🎓</div>
+    <h1>教学智能仿真系统</h1>
+    <span class="sep"></span>
+</div>
+
+<!-- 未登录：学生登录表单 -->
+<div class="login-area" id="loginArea">
+    <span class="login-icon">👤</span>
+    <input type="text" id="loginUser" placeholder="学号" onkeydown="if(event.key==='Enter')login()">
+    <input type="password" id="loginPass" placeholder="密码" onkeydown="if(event.key==='Enter')login()">
+    <button class="btn-login" onclick="login()">学生登录</button>
+</div>
+<div class="login-hint" id="loginHint">默认测试账号: 学号 <b>80101</b> 密码 <b>123456</b> | <a href="后台管理.html" style="color:#f39c12;">👨‍🏫 教师登录入口</a></div>
+
+<!-- 已登录：用户状态 -->
+<div class="user-bar hidden" id="userBar">
+    <span class="user-info" id="userDisplay"></span>
+    <button class="btn-logout" onclick="logout()">退出登录</button>
+</div>
+
+<!-- 实验卡片（始终可见） -->
+<div class="container" id="expContainer">
+    <div class="section-title">📚 物联网仿真实验列表</div>
+    <div class="experiment-grid">
+        <a class="exp-card highlight" onclick="goToExp('仿真实验-空白.html')">
+            <div class="exp-icon">🧪</div><div class="exp-num">自由实验</div>
+            <div class="exp-title">空白工作区</div>
+            <div class="exp-desc">包含全部元器件和积木，自由搭建电路与编程</div>
+        </a>
+        <a class="exp-card" onclick="goToExp('仿真实验一 RFID电路搭建.html')">
+            <div class="exp-icon">📡</div><div class="exp-num">实验一</div>
+            <div class="exp-title">RFID智慧图书</div>
+            <div class="exp-desc">RFID读卡 + 图书借阅 + 闸机控制</div>
+        </a>
+        <a class="exp-card" onclick="goToExp('仿真实验二 人流量统计.html')">
+            <div class="exp-icon">👥</div><div class="exp-num">实验二</div>
+            <div class="exp-title">图书馆人流量统计</div>
+            <div class="exp-desc">红外传感器 + 人数统计 + 超限报警</div>
+        </a>
+        <a class="exp-card" onclick="goToExp('仿真实验三 环境监测.html')">
+            <div class="exp-icon">🌿</div><div class="exp-num">实验三</div>
+            <div class="exp-title">教室环境监测预警</div>
+            <div class="exp-desc">温湿度+光照+声音 四路传感器</div>
+        </a>
+        <a class="exp-card" onclick="goToExp('仿真实验四 蓝牙智能灯控.html')">
+            <div class="exp-icon">💡</div><div class="exp-num">实验四</div>
+            <div class="exp-title">蓝牙智能灯控</div>
+            <div class="exp-desc">蓝牙通信 + 手机控制 + 灯光调节</div>
+        </a>
+        <a class="exp-card" onclick="goToExp('仿真实验五 WiFi连接模拟.html')">
+            <div class="exp-icon">📶</div><div class="exp-num">实验五</div>
+            <div class="exp-title">WiFi连接模拟</div>
+            <div class="exp-desc">WiFi配置 + 网络连接 + 数据传输</div>
+        </a>
+        <a class="exp-card" onclick="goToExp('仿真实验六 远程预警.html')">
+            <div class="exp-icon">🌐</div><div class="exp-num">实验六</div>
+            <div class="exp-title">远程预警系统</div>
+            <div class="exp-desc">双ESP32 + MQTT通信 + 远程监控</div>
+        </a>
+        <a class="exp-card" onclick="goToExp('仿真实验七 智能窗.html')">
+            <div class="exp-icon">🪟</div><div class="exp-num">实验七</div>
+            <div class="exp-title">智能窗系统</div>
+            <div class="exp-desc">雨滴传感 + 舵机控制 + 自动开关窗</div>
+        </a>
+    </div>
+</div>
+
+<script>
+// 从localStorage加载学生列表
+function getStudents(){
+    try{const d=localStorage.getItem('iot_students');if(d){const arr=JSON.parse(d);if(arr.length>0)return arr}}catch(e){}
+    // 如果没有学生数据，返回默认测试账号
+    return [{id:'80101',name:'测试同学',grade:'八年级',cls:'1班',pass:'123456',scores:{}}];
+}
+let currentUser=localStorage.getItem('iot_user');
+
+function login(){
+    const u=document.getElementById('loginUser').value.trim();
+    const p=document.getElementById('loginPass').value.trim();
+    if(!u||!p){alert('请输入学号和密码');return}
+    // 在学生列表中查找
+    const students=getStudents();
+    const found=students.find(s=>s.id===u&&s.pass===p);
+    if(found){
+        currentUser=u;localStorage.setItem('iot_user',u);
+        document.getElementById('loginArea').classList.add('hidden');
+        document.getElementById('loginHint').classList.add('hidden');
+        document.getElementById('userBar').classList.remove('hidden');
+        document.getElementById('userDisplay').textContent='👤 '+found.name+' ('+u+')';
+    }else{
+        alert('学号或密码错误！\n\n请确认账号已由教师在后台导入。\n或前往教师登录入口。');
+    }
+}
+function logout(){
+    localStorage.removeItem('iot_user');currentUser=null;
+    document.getElementById('loginArea').classList.remove('hidden');
+    document.getElementById('loginHint').classList.remove('hidden');
+    document.getElementById('userBar').classList.add('hidden');
+    document.getElementById('loginUser').value='';document.getElementById('loginPass').value='';
+}
+function goToExp(url){
+    if(currentUser){
+        // 验证用户仍存在
+        const students=getStudents();
+        if(students.some(s=>s.id===currentUser)){
+            window.location.href=url;
+            return;
+        }
+    }
+    alert('请先登录后再进入实验！');
+    document.getElementById('loginUser').focus();
+}
+// 初始化
+document.getElementById('expContainer').classList.remove('hidden');
+if(currentUser){
+    const students=getStudents();
+    const found=students.find(s=>s.id===currentUser);
+    if(found){
+        document.getElementById('loginArea').classList.add('hidden');
+        document.getElementById('loginHint').classList.add('hidden');
+        document.getElementById('userBar').classList.remove('hidden');
+        document.getElementById('userDisplay').textContent='👤 '+found.name+' ('+currentUser+')';
+    }
+}
+</script>
+<script src="iot-chatbot.js"></script>
+</body>
+</html>

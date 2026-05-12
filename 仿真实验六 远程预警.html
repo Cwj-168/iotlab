@@ -1,0 +1,2267 @@
+﻿<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>实验六 · 远程预警 | 双ESP32 + MQTT通信</title>
+    <script src="https://unpkg.com/blockly@9.3.2/blockly.min.js"></script>
+    <script src="https://unpkg.com/blockly@9.3.2/msg/zh-hans.js"></script>
+    <style>
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+        body {
+            background: #1a3a4a;
+            font-family: 'PingFang SC', 'Microsoft YaHei', 'Segoe UI', sans-serif;
+            height: 100vh; display: flex; flex-direction: column; overflow: hidden; user-select: none;
+        }
+        .toolbar {
+            background: #1a3a4a; color: #fff; padding: 6px 16px;
+            display: flex; align-items: center; gap: 10px; z-index: 100; flex-shrink: 0; flex-wrap: wrap;
+        }
+        .toolbar h2 { font-size: 1rem; font-weight: 700; letter-spacing: 1px; white-space: nowrap; }
+        .toolbar .sep { flex: 1; min-width: 8px; }
+        .toolbar button {
+            padding: 5px 12px; border-radius: 5px; border: none; cursor: pointer;
+            font-size: 0.78rem; font-weight: 600; transition: 0.15s; white-space: nowrap;
+        }
+        .btn-run { background: #27ae60; color: #fff; font-size: 0.85rem !important; padding: 6px 18px !important; }
+        .btn-run:hover { background: #219a52; }
+        .btn-run.running { background: #f39c12; animation: pulse 0.6s infinite; }
+        .btn-stop { background: #e74c3c; color: #fff; font-size: 0.85rem !important; padding: 6px 18px !important; }
+        .btn-stop:hover { background: #c0392b; }
+        .btn-clear { background: #c0392b; color: #fff; } .btn-clear:hover { background: #a93226; }
+        .btn-undo { background: #5d7b8c; color: #fff; } .btn-undo:hover { background: #4a6573; }
+        .btn-help { background: #2980b9; color: #fff; } .btn-help:hover { background: #2472a4; }
+        .btn-reset { background: #7f8c8d; color: #fff; } .btn-reset:hover { background: #6c7a7b; }
+        .btn-example { background: #2980b9; color: #fff; font-weight: 700; } .btn-example:hover { background: #2472a4; }
+        .btn-blank { background: #e67e22; color: #fff; font-weight: 700; } .btn-blank:hover { background: #d35400; }
+        .btn-submit { background: #8e44ad; color: #fff; font-weight: 700; font-size: 0.85rem !important; padding: 6px 18px !important; }
+        .btn-submit:hover { background: #7d3c98; }
+        .btn-autowire { background: #16a085; color: #fff; font-weight: 700; } .btn-autowire:hover { background: #138d72; }
+        @keyframes pulse { 0%,100% { opacity: 1; } 50% { opacity: 0.6; } }
+        .sim-controls {
+            display: flex; align-items: center; gap: 6px;
+            background: rgba(255,255,255,0.1); padding: 4px 12px; border-radius: 20px;
+        }
+        .sim-controls label { font-size: 0.72rem; color: #ddd; white-space: nowrap; }
+        .sim-controls input[type=range] { width: 80px; accent-color: #f39c12; }
+        .sim-controls input[type=number] {
+            padding: 3px 4px; border-radius: 4px; border: none; font-size: 0.72rem; width: 50px; text-align: center;
+        }
+        .status-badge { font-size: 0.7rem; padding: 3px 10px; border-radius: 10px; font-weight: 600; white-space: nowrap; }
+        .status-ok { background: #27ae60; color: #fff; } .status-err { background: #e74c3c; color: #fff; }
+
+        /* ===== 标签页切换 ===== */
+        .tab-bar {
+            display: flex; background: #152d3a; border-bottom: 2px solid #1a3a4a; flex-shrink: 0;
+        }
+        .tab-btn {
+            flex: 1; padding: 10px 16px; border: none; cursor: pointer;
+            font-size: 0.85rem; font-weight: 700; color: #8aa0ae; background: transparent;
+            transition: 0.2s; letter-spacing: 0.5px;
+        }
+        .tab-btn:hover { color: #fff; background: rgba(255,255,255,0.05); }
+        .tab-btn.active { color: #fff; background: #1a3a4a; border-bottom: 3px solid #f39c12; }
+
+        .main-area { display: flex; flex: 1; overflow: hidden; }
+
+        .palette {
+            width: 170px; background: #f5f7fa; border-right: 2px solid #d0d8e0;
+            padding: 8px 6px; overflow-y: auto; flex-shrink: 0; display: none;
+        }
+        .palette.active { display: block; }
+        .palette h3 { font-size: 0.78rem; color: #2c3e50; margin-bottom: 8px; padding-bottom: 4px; border-bottom: 2px solid #3498db; text-align: center; }
+        .palette-item {
+            background: #fff; border: 1.5px solid #d5dde5; border-radius: 8px; padding: 7px 5px;
+            margin-bottom: 7px; cursor: grab; text-align: center; transition: 0.15s; box-shadow: 0 1px 3px rgba(0,0,0,0.05);
+        }
+        .palette-item:hover { border-color: #3498db; box-shadow: 0 2px 8px rgba(52,152,219,0.15); transform: translateY(-1px); }
+        .palette-item:active { cursor: grabbing; }
+        .palette-item .icon { font-size: 1.8rem; margin-bottom: 2px; }
+        .palette-item .label { font-size: 0.65rem; font-weight: 600; color: #2c3e50; line-height: 1.2; }
+
+        .workspace-wrap { flex: 1; display: flex; flex-direction: column; min-width: 0; background: #eef3f7; }
+        .workspace-container { flex: 1; position: relative; overflow: hidden; cursor: grab; background: radial-gradient(circle, #d9e4ed 1px, transparent 1px); background-size: 24px 24px; background-color: #eef3f7; }
+        .workspace-container.grabbing { cursor: grabbing; }
+        .workspace { width: 1800px; height: 1200px; position: relative; display: none; transform-origin: top left; transition: transform 0.15s; }
+        .workspace.active { display: block; }
+        /* 双板同显模式 */
+        .dual-view .workspace-container { display: flex; flex-direction: row; overflow: hidden; }
+        .dual-view .workspace { display: block !important; width: auto; height: auto; min-height: 100%; flex: 1; overflow: auto; }
+        .dual-view .workspace + .workspace { border-left: 3px solid #3498db; }
+        .dual-view .palette { width: 120px !important; font-size: 0.6rem; }
+        .dual-view .palette:not(.active) { display: block !important; }
+        .dual-view .tab-bar { display: none; }
+        .dual-view .code-panel { width: 350px !important; }
+        .workspace-hint {
+            position: absolute; top: 50%; left: 50%; transform: translate(-50%, -50%);
+            color: #bcc7d2; font-size: 1.3rem; font-weight: 700; pointer-events: none; letter-spacing: 2px;
+        }
+        .wire-layer { position: absolute; top: 0; left: 0; width: 100%; height: 100%; pointer-events: none; z-index: 10; }
+        .wire-layer path { pointer-events: stroke; cursor: pointer; }
+        .wire-layer path:hover { stroke-width: 4 !important; }
+
+        .component {
+            position: absolute; background: #fff; border-radius: 12px;
+            box-shadow: 0 3px 12px rgba(0,0,0,0.12); cursor: move; z-index: 20; transition: box-shadow 0.2s;
+        }
+        .component:hover { box-shadow: 0 5px 20px rgba(0,0,0,0.2); z-index: 30; }
+        .component.dragging { box-shadow: 0 10px 30px rgba(0,0,0,0.3); z-index: 50; opacity: 0.9; }
+        .component.selected { box-shadow: 0 0 0 3px #3498db, 0 5px 20px rgba(52,152,219,0.3); }
+        .comp-header {
+            font-size: 0.65rem; font-weight: 700; color: #fff; padding: 5px 8px;
+            border-radius: 12px 12px 0 0; text-align: center; letter-spacing: 0.3px;
+        }
+        .comp-body { position: relative; padding: 2px; display: flex; align-items: center; justify-content: center; }
+        .comp-visual { font-size: 2.2rem; text-align: center; padding: 4px; }
+        .comp-visual.led-on-red { filter: drop-shadow(0 0 12px #e74c3c) brightness(1.3); }
+        .comp-visual.buzzer-active { animation: buzzerShake 0.1s ease-in-out infinite; }
+        @keyframes buzzerShake { 0%,100% { transform: translateX(0); } 25% { transform: translateX(-3px); } 75% { transform: translateX(3px); } }
+        .lcd-screen {
+            width: 170px; height: 55px; background: #1a3a5c; color: #2ecc71;
+            font-family: 'Courier New', monospace; font-size: 13px; padding: 6px 10px;
+            border-radius: 6px; margin: 6px auto; text-align: left; line-height: 1.4; overflow: hidden; transition: 0.3s;
+        }
+        .lcd-screen.bright { background: #1a5c3a; }
+
+        .pin {
+            position: absolute; width: 13px; height: 13px; background: #f1c40f;
+            border: 2px solid #e67e22; border-radius: 50%; cursor: crosshair; z-index: 40; transform: translate(-50%, -50%);
+        }
+        .pin:hover { background: #e74c3c; border-color: #c0392b; transform: translate(-50%, -50%) scale(1.4); }
+        .pin.connected { background: #2ecc71; border-color: #27ae60; }
+        .pin.highlight { background: #e74c3c; border-color: #c0392b; animation: pinGlow 0.4s ease-in-out infinite; }
+        @keyframes pinGlow { 0%,100% { box-shadow: 0 0 0 0 rgba(231,76,60,0.5); } 50% { box-shadow: 0 0 0 8px rgba(231,76,60,0); } }
+        .pin-label { position: absolute; font-size: 8px; color: #555; white-space: nowrap; pointer-events: none; font-weight: 600; }
+        .pin-label.left  { right: 18px; top: 50%; transform: translateY(-50%); text-align: right; }
+        .pin-label.right { left: 18px; top: 50%; transform: translateY(-50%); text-align: left; }
+        .pin-label.bottom { top: 18px; left: 50%; transform: translateX(-50%); text-align: center; }
+
+        .comp-esp32  .comp-header { background: #2c3e50; }
+        .comp-dht22  .comp-header { background: #e67e22; }
+        .comp-lcd    .comp-header { background: #2980b9; }
+        .comp-buzzer .comp-header { background: #d35400; }
+        .comp-led-r  .comp-header { background: #e74c3c; }
+
+        .code-panel { width: 420px; flex-shrink: 0; background: #f8f9fb; border-left: 2px solid #d0d8e0; display: flex; flex-direction: column; position: relative; }
+        .resize-handle {
+            position: absolute; left: -4px; top: 0; bottom: 0; width: 8px;
+            cursor: ew-resize; z-index: 50; background: transparent;
+        }
+        .resize-handle:hover, .resize-handle:active { background: rgba(52,152,219,0.15); }
+        .code-panel-header { background: #2c3e50; color: #fff; padding: 6px 14px; font-size: 0.78rem; font-weight: 700; text-align: center; letter-spacing: 1px; flex-shrink: 0; }
+        .blockly-area { flex: 1; min-height: 180px; position: relative; }
+        .v-resize-handle { height: 6px; background: #d0d8e0; cursor: row-resize; flex-shrink: 0; transition: background 0.15s; }
+        .v-resize-handle:hover, .v-resize-handle.active { background: #3498db; }
+        .code-output-wrap { flex-shrink: 0; overflow: hidden; display: flex; flex-direction: column; }
+        .code-output { flex: 1; min-height: 40px; border-top: 1px solid #d0d8e0; background: #1e1e1e; color: #d4d4d4; font-family: 'Consolas', 'Courier New', monospace; font-size: 0.68rem; padding: 8px 10px; overflow-y: auto; white-space: pre-wrap; line-height: 1.4; }
+        .code-output .label { color: #6a9955; font-weight: 700; display: block; margin-bottom: 4px; }
+        .code-output-mpy {
+            flex: 1; min-height: 40px; border-top: 1px solid #d0d8e0;
+            background: #1a1a2e; color: #b0d0b0; font-family: 'Consolas','Courier New',monospace;
+            font-size: 0.68rem; padding: 6px 10px; overflow-y: auto; white-space: pre-wrap; line-height: 1.35;
+        }
+        .code-output-mpy .label { color: #f0a040; font-weight: 700; display: block; margin-bottom: 2px; }
+
+        /* MQTT Panel */
+        .mqtt-panel {
+            display: none; position: fixed; top: 80px; left: 50%; transform: translateX(-50%);
+            width: 620px; max-height: 60vh; background: #fff; border-radius: 12px;
+            box-shadow: 0 12px 50px rgba(0,0,0,0.4); z-index: 500; flex-direction: column; overflow: hidden;
+        }
+        .mqtt-panel.active { display: flex; }
+        .mqtt-panel .mqtt-drag-handle { cursor: move; }
+        .mqtt-panel h3 { padding: 14px 20px; background: #2c3e50; color: #fff; margin: 0; font-size: 0.95rem; text-align: center; }
+        .mqtt-body { display: flex; flex: 1; overflow: hidden; }
+        .mqtt-topics {
+            width: 220px; background: #fff; border-right: 1px solid #ddd; padding: 12px;
+            overflow-y: auto; flex-shrink: 0;
+        }
+        .mqtt-topics h4 { font-size: 0.78rem; color: #2c3e50; margin-bottom: 8px; }
+        .topic-card {
+            background: #f8f9fb; border-left: 4px solid #3498db; border-radius: 6px;
+            padding: 8px 10px; margin-bottom: 6px; font-size: 0.72rem; cursor: pointer; transition: 0.15s;
+            position: relative;
+        }
+        .topic-card:hover { background: #eef4fa; }
+        .topic-card.active { background: #d6eaf8; border-left-color: #e67e22; }
+        .topic-card .topic-name { font-weight: 700; color: #2c3e50; font-family: monospace; }
+        .topic-card .topic-meta { font-size: 0.65rem; color: #888; margin-top: 2px; }
+        .topic-card .topic-delete {
+            position: absolute; right: 6px; top: 50%; transform: translateY(-50%);
+            font-size: 1rem; color: #c0392b; cursor: pointer; display: none;
+            line-height: 1; width: 18px; text-align: center;
+        }
+        .topic-card:hover .topic-delete { display: block; }
+        .topic-card .topic-delete:hover { color: #e74c3c; font-weight: 700; }
+        .btn-new-topic {
+            width: 100%; padding: 6px; border-radius: 6px; border: 1.5px dashed #3498db;
+            background: transparent; color: #3498db; cursor: pointer; font-size: 0.75rem; font-weight: 700;
+        }
+        .btn-new-topic:hover { background: #eef4fa; }
+        .mqtt-log {
+            flex: 1; background: #1e1e1e; padding: 10px; overflow-y: auto;
+            font-family: 'Consolas', 'Courier New', monospace; font-size: 0.7rem; line-height: 1.6;
+        }
+        .mqtt-log .log-pub { color: #5dade2; }
+        .mqtt-log .log-sub { color: #2ecc71; }
+        .mqtt-log .log-time { color: #888; }
+        .mqtt-status {
+            padding: 8px 20px; background: #eef3f7; border-top: 1px solid #ddd;
+            display: flex; gap: 20px; font-size: 0.75rem;
+        }
+        .mqtt-status .conn-dot { display: inline-block; width: 8px; height: 8px; border-radius: 50%; margin-right: 4px; }
+        .mqtt-status .conn-on { color: #27ae60; } .mqtt-status .conn-on .conn-dot { background: #27ae60; }
+        .mqtt-status .conn-off { color: #95a5a6; } .mqtt-status .conn-off .conn-dot { background: #95a5a6; }
+
+        /* Overlays */
+        .help-overlay, .grade-overlay, .topic-overlay {
+            display: none; position: fixed; top: 0; left: 0; right: 0; bottom: 0;
+            background: rgba(0,0,0,0.5); z-index: 999; justify-content: center; align-items: center;
+        }
+        .help-overlay.show, .grade-overlay.show, .topic-overlay.show { display: flex; }
+        .help-dialog, .grade-dialog {
+            background: #fff; border-radius: 16px; padding: 24px 28px;
+            max-width: 600px; max-height: 80vh; overflow-y: auto; box-shadow: 0 20px 60px rgba(0,0,0,0.3);
+        }
+        .help-dialog h3, .grade-dialog h3 { text-align: center; margin-bottom: 6px; color: #2c3e50; }
+        .help-dialog ul { font-size: 0.82rem; line-height: 1.8; color: #555; margin-bottom: 12px; padding-left: 18px; }
+        .help-dialog button, .grade-dialog .btn-close-grade {
+            display: block; margin: 12px auto 0; padding: 8px 30px; border-radius: 20px;
+            border: none; background: #3498db; color: #fff; font-weight: 700; cursor: pointer; font-size: 0.9rem;
+        }
+        .grade-total { text-align: center; font-size: 3rem; font-weight: 900; margin: 8px 0; }
+        .grade-total.great { color: #27ae60; } .grade-total.good { color: #f39c12; } .grade-total.fail { color: #e74c3c; }
+        .grade-section {
+            margin: 12px 0; padding: 10px 14px; background: #f8f9fb;
+            border-radius: 10px; border-left: 4px solid #3498db;
+        }
+        .grade-section h4 { font-size: 0.9rem; color: #2c3e50; margin-bottom: 6px; }
+        .detail-item { font-size: 0.75rem; padding: 2px 0; border-bottom: 1px solid #eee; }
+        .detail-item.pass { color: #27ae60; } .detail-item.fail { color: #e74c3c; }
+
+        .topic-dialog {
+            background: #fff; border-radius: 12px; padding: 20px 28px;
+            box-shadow: 0 20px 60px rgba(0,0,0,0.3); text-align: center;
+        }
+        .topic-dialog h4 { margin-bottom: 12px; color: #2c3e50; }
+        .topic-dialog input {
+            padding: 8px 12px; border-radius: 6px; border: 1.5px solid #ddd;
+            font-size: 0.85rem; width: 280px; font-family: monospace;
+        }
+        .topic-dialog .btn-row { margin-top: 12px; display: flex; gap: 8px; justify-content: center; }
+        .topic-dialog button {
+            padding: 6px 20px; border-radius: 6px; border: none; cursor: pointer; font-weight: 700; font-size: 0.82rem;
+        }
+        .topic-dialog .btn-ok { background: #27ae60; color: #fff; }
+        .topic-dialog .btn-cancel { background: #95a5a6; color: #fff; }
+
+        .context-menu {
+            display: none; position: fixed; background: #fff; border-radius: 8px;
+            box-shadow: 0 8px 30px rgba(0,0,0,0.2); z-index: 200; min-width: 130px; overflow: hidden;
+        }
+        .context-menu.show { display: block; }
+        .context-menu div { padding: 9px 18px; font-size: 0.82rem; cursor: pointer; color: #333; }
+        .context-menu div:hover { background: #eef4fa; }
+
+        @media (max-width: 1100px) { .code-panel { width: 320px; } .palette { width: 130px; } }
+        @media (max-width: 800px) {
+            .main-area { flex-direction: column; }
+            .palette { width: 100%; flex-direction: row; display: flex; flex-wrap: wrap; gap: 4px; padding: 4px; overflow-y: visible; }
+            .palette.active { display: flex; }
+            .palette-item { flex: 0 0 auto; width: 70px; padding: 4px 2px; }
+            .palette-item .icon { font-size: 1.3rem; } .palette-item .label { font-size: 0.55rem; }
+            .palette h3 { display: none; }
+            .code-panel { width: 100%; height: 350px; }
+            .workspace-container { height: 300px; }
+        }
+    </style>
+</head>
+<body>
+
+<div class="toolbar">
+    <h2>⚡ 实验六 · 远程预警 — 双ESP32 + MQTT通信</h2>
+    <span class="sep"></span>
+    <button class="btn-example" onclick="loadExample()">📋 示例</button>
+    <button class="btn-blank" onclick="clearToBlank()">📝 空白</button>
+    <span class="sep"></span>
+    <button class="btn-run" id="btnRun" onclick="runFullSimulation()">▶ 运行程序</button>
+    <button class="btn-stop" id="btnStop" onclick="stopProgram()">⏹ 停止运行</button>
+    <button class="btn-dual" id="btnDual" onclick="toggleDualView()" style="background:#e67e22;color:#fff;font-weight:700;">🔲 双板同显</button>
+    <button class="btn-submit" id="btnSubmit" onclick="submitForGrading()" style="display:none;">📝 提交批改</button>
+    <button class="btn-autowire" id="btnAutoWire" onclick="autoWireCurrent()" style="display:none;">🔗 智能连线</button>
+    <span id="simStatus" class="status-badge status-ok" style="display:none;"></span>
+    <span class="sep"></span>
+    <button class="btn-undo" onclick="undoWire()">↩ 撤销连线</button>
+    <button class="btn-clear" onclick="clearAllWires()">🗑 清除连线</button>
+    <button class="btn-reset" onclick="resetCircuit()">🔄 重置电路</button>
+    <a href="主页.html" style="color:#fff;text-decoration:none;padding:5px 12px;border-radius:5px;background:#5d7b8c;font-size:0.78rem;font-weight:600;">🏠 返回主页</a>
+    <button class="btn-help" onclick="showHelp()">❓</button>
+    <span class="sep"></span>
+    <button class="btn-undo" onclick="zoomWorkspace(-0.1)" title="缩小视图">🔍−</button>
+    <span style="color:#ddd;font-size:0.72rem;" id="zoomLabel">100%</span>
+    <button class="btn-undo" onclick="zoomWorkspace(0.1)" title="放大视图">🔍+</button>
+    <button class="btn-undo" onclick="zoomWorkspace(0, true)" title="重置视图">🔍 重置</button>
+</div>
+
+<!-- 标签页 -->
+<div class="tab-bar">
+    <button class="tab-btn active" data-tab="A" onclick="switchTab('A')">🔵 主控板A · 发布端</button>
+    <button class="tab-btn" data-tab="B" onclick="switchTab('B')">🟢 主控板B · 接收端</button>
+    <button class="tab-btn" id="mqttToggleBtn" onclick="toggleMqttPopup()">📡 MQTT 服务器</button>
+</div>
+
+<div class="main-area">
+    <!-- 元件库 A -->
+    <div class="palette active" id="paletteA">
+        <h3>📦 板A 元件库</h3>
+        <div class="palette-item" draggable="true" data-type="esp32"><div class="icon">🎛️</div><div class="label">ESP32-A</div></div>
+        <div class="palette-item" draggable="true" data-type="dht22"><div class="icon">🌡️</div><div class="label">DHT22 温湿度</div></div>
+        <div class="palette-item" draggable="true" data-type="lcd"><div class="icon">🖥️</div><div class="label">LCD1602</div></div>
+        <div class="palette-item" draggable="true" data-type="led-r"><div class="icon">🔴</div><div class="label">红色LED</div></div>
+        <div class="palette-item" draggable="true" data-type="buzzer"><div class="icon">🔊</div><div class="label">蜂鸣器</div></div>
+    </div>
+    <!-- 元件库 B -->
+    <div class="palette" id="paletteB">
+        <h3>📦 板B 元件库</h3>
+        <div class="palette-item" draggable="true" data-type="esp32b"><div class="icon">🎛️</div><div class="label">ESP32-B</div></div>
+        <div class="palette-item" draggable="true" data-type="lcd"><div class="icon">🖥️</div><div class="label">LCD1602</div></div>
+        <div class="palette-item" draggable="true" data-type="led-r"><div class="icon">🔴</div><div class="label">红色LED</div></div>
+        <div class="palette-item" draggable="true" data-type="buzzer"><div class="icon">🔊</div><div class="label">蜂鸣器</div></div>
+    </div>
+
+    <!-- 工作区 -->
+    <div class="workspace-wrap">
+        <div class="workspace-container" id="workspaceContainer">
+            <div class="workspace active" id="workspaceA">
+                <div class="workspace-hint" id="hintA">👆 从左侧拖入元件，点击引脚连线</div>
+                <svg class="wire-layer" id="wireLayerA"></svg>
+            </div>
+            <div class="workspace" id="workspaceB">
+                <div class="workspace-hint" id="hintB">👆 从左侧拖入元件，点击引脚连线</div>
+                <svg class="wire-layer" id="wireLayerB"></svg>
+            </div>
+            <!-- MQTT 面板 -->
+            <div class="mqtt-panel" id="mqttPanel">
+                <h3 class="mqtt-drag-handle" id="mqttDragHandle">📡 MQTT 服务器 <button onclick="toggleMqttPopup()" style="float:right;background:none;border:none;color:#fff;cursor:pointer;font-size:1rem;">✕</button></h3>
+                <div class="mqtt-body">
+                    <div class="mqtt-topics" id="mqttTopics">
+                        <h4>📋 主题列表</h4>
+                        <div id="topicList"></div>
+                        <button class="btn-new-topic" onclick="showNewTopicDialog()">+ 新建主题</button>
+                    </div>
+                    <div class="mqtt-log" id="mqttLog">
+                        <div style="color:#888;">等待消息...</div>
+                    </div>
+                </div>
+                <div class="mqtt-status">
+                    <span id="pubStatus" class="conn-on"><span class="conn-dot"></span>发布端(板A): 已连接</span>
+                    <span id="subStatus" class="conn-on"><span class="conn-dot"></span>接收端(板B): 已连接</span>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- 编程面板 -->
+    <div class="code-panel" id="codePanel">
+        <div class="resize-handle" id="resizeHandle"></div>
+        <div class="code-panel-header">🧩 积木编程区 — <span id="blocklyTabLabel">板A · 发布端</span></div>
+        <div class="blockly-area" id="blocklyWorkspacerea"></div>
+        <div class="v-resize-handle" id="vResizeHandle"></div>
+        <div class="code-output-wrap" id="codeOutputWrap">
+            <div class="code-output" id="codeOutput">
+                <span class="label">// JavaScript</span>
+            </div>
+            <div class="code-output-mpy" id="codeOutputMpy">
+                <span class="label"># MicroPython</span>
+            </div>
+        </div>
+    </div>
+
+<!-- 帮助弹窗 -->
+<div class="help-overlay" id="helpOverlay">
+    <div class="help-dialog">
+        <h3>🔧 使用指南</h3>
+        <ul>
+            <li><b>标签页切换：</b>顶部标签切换主控板A(发布端)、主控板B(接收端)、MQTT服务器</li>
+            <li><b>拖放元件：</b>从左侧拖到工作区，或双击元件卡片</li>
+            <li><b>连接引脚：</b>点击引脚 → 再点击目标引脚 → 自动连线</li>
+            <li><b>积木编程：</b>分别为板A和板B编写程序，切换标签页独立编程</li>
+            <li><b>运行程序：</b>点击「运行程序」执行当前活跃板的积木代码</li>
+            <li><b>温度模拟：</b>拖动温度滑块 → 点击「更新数据」触发传感器采集</li>
+            <li><b>参考连线(板A)：</b>DHT22(SIG→GPIO5) LCD(SDA→GPIO13 SCL→GPIO14) 红灯→GPIO27 蜂鸣器→GPIO26</li>
+            <li><b>参考连线(板B)：</b>LCD(SDA→GPIO13 SCL→GPIO14) 红灯→GPIO27 蜂鸣器→GPIO26</li>
+        </ul>
+        <button onclick="hideHelp()">我知道了</button>
+    </div>
+</div>
+
+<!-- 批改弹窗 -->
+<div class="grade-overlay" id="gradeOverlay"><div class="grade-dialog" id="gradeDialog"></div></div>
+
+<!-- 新建主题弹窗 -->
+<div class="topic-overlay" id="topicOverlay">
+    <div class="topic-dialog">
+        <h4>📋 新建 MQTT 主题</h4>
+        <input type="text" id="newTopicName" placeholder="例如: sensor/light">
+        <div class="btn-row">
+            <button class="btn-ok" onclick="createTopic()">确定</button>
+            <button class="btn-cancel" onclick="hideNewTopicDialog()">取消</button>
+        </div>
+    </div>
+</div>
+
+<!-- 右键菜单 -->
+<div class="context-menu" id="contextMenu"><div onclick="deleteSelectedComp()">🗑 删除元件</div></div>
+
+<script>
+if(!localStorage.getItem('iot_user')){alert('请先登录后再进入实验！');window.location.href='主页.html'}
+// ==================== MQTT Broker 模拟 ====================
+const mqttBroker = {
+    topics: {},
+    messageLog: [],
+    pendingCallbacks: [], // for board B's on_mqtt_message
+    init() {
+        this.topics = {
+            'sensor/temperature': { subscribers: ['esp32b'], messages: [] },
+            'sensor/humidity': { subscribers: ['esp32b'], messages: [] },
+            'alert/status': { subscribers: ['esp32b'], messages: [] },
+        };
+        this.renderTopics();
+    },
+    publish(topic, payload) {
+        if (!this.topics[topic]) return;
+        const msg = { topic, payload, time: new Date().toLocaleTimeString(), dir: 'pub' };
+        this.topics[topic].messages.push(msg);
+        this.messageLog.push(msg);
+        this.addLogEntry(msg);
+        // 通知板B的订阅回调
+        if (this.topics[topic].subscribers.includes('esp32b')) {
+            this.pendingCallbacks.push({ topic, payload: String(payload) });
+        }
+    },
+    subscribe(topic, clientId) {
+        if (!this.topics[topic]) this.topics[topic] = { subscribers: [], messages: [] };
+        if (!this.topics[topic].subscribers.includes(clientId)) {
+            this.topics[topic].subscribers.push(clientId);
+        }
+        this.renderTopics();
+    },
+    unsubscribe(topic, clientId) {
+        if (this.topics[topic]) {
+            this.topics[topic].subscribers = this.topics[topic].subscribers.filter(s => s !== clientId);
+        }
+        this.renderTopics();
+    },
+    createTopic(name) {
+        if (!this.topics[name]) {
+            this.topics[name] = { subscribers: [], messages: [] };
+            this.renderTopics();
+            return true;
+        }
+        return false;
+    },
+    deleteTopic(name) {
+        const preserved = ['sensor/temperature', 'sensor/humidity', 'alert/status'];
+        if (preserved.includes(name)) return false;
+        delete this.topics[name];
+        this.renderTopics();
+        return true;
+    },
+    addLogEntry(msg) {
+        const log = document.getElementById('mqttLog');
+        if (!log) return;
+        if (log.querySelector('div[style]')) log.innerHTML = '';
+        // 筛选模式下不显示其他主题的消息
+        if (selectedTopic !== null && msg.topic !== selectedTopic && msg.topic !== 'system') return;
+        const cls = msg.dir === 'pub' ? 'log-pub' : 'log-sub';
+        const arrow = msg.dir === 'pub' ? '→' : '←';
+        log.innerHTML += `<div><span class="log-time">[${msg.time}]</span> <span class="${cls}">${msg.dir === 'pub' ? '发布' : '订阅'}${arrow} ${msg.topic}: ${msg.payload}</span></div>`;
+        log.scrollTop = log.scrollHeight;
+    },
+    renderTopics() {
+        const container = document.getElementById('topicList');
+        let html = '<div class="topic-card' + (selectedTopic === null ? ' active' : '') + '" onclick="selectTopic(null)" style="border-left-color:#95a5a6;"><div class="topic-name">📋 全部消息</div><div class="topic-meta">显示所有主题</div></div>';
+        for (const [name, data] of Object.entries(this.topics)) {
+            const subCount = data.subscribers.length;
+            const msgCount = data.messages.length;
+            const icon = name.includes('temp') ? '🌡' : name.includes('hum') ? '💧' : name.includes('alert') ? '🚨' : '📋';
+            const active = selectedTopic === name ? ' active' : '';
+            html += `<div class="topic-card${active}" onclick="selectTopic('${name}')">
+                <div class="topic-name">${icon} ${name}</div>
+                <div class="topic-meta">订阅者: ${subCount} | 消息: ${msgCount}</div>
+                <span class="topic-delete" onclick="event.stopPropagation();deleteTopicPrompt('${name}')" title="删除此主题">×</span>
+            </div>`;
+        }
+        container.innerHTML = html || '<div style="color:#aaa;font-size:0.72rem;">暂无主题</div>';
+        document.getElementById('pubStatus').className = 'conn-on';
+        document.getElementById('subStatus').className = 'conn-on';
+    },
+    getMessagesForTopic(topic) {
+        if (!topic) return this.messageLog;
+        return this.messageLog.filter(m => m.topic === topic);
+    },
+    refreshLog() {
+        const log = document.getElementById('mqttLog');
+        const msgs = this.getMessagesForTopic(selectedTopic);
+        if (msgs.length === 0) {
+            log.innerHTML = '<div style="color:#888;">暂无消息</div>';
+            return;
+        }
+        log.innerHTML = '';
+        msgs.forEach(msg => {
+            const cls = msg.dir === 'pub' ? 'log-pub' : 'log-sub';
+            const arrow = msg.dir === 'pub' ? '→' : '←';
+            const label = msg.dir === 'pub' ? '发布' : '订阅';
+            log.innerHTML += `<div><span class="log-time">[${msg.time}]</span> <span class="${cls}">${label}${arrow} ${msg.topic}: ${msg.payload}</span></div>`;
+        });
+        log.scrollTop = log.scrollHeight;
+    },
+    getPendingMessages() {
+        const msgs = [...this.pendingCallbacks];
+        this.pendingCallbacks = [];
+        return msgs;
+    },
+    hasPending() { return this.pendingCallbacks.length > 0; }
+};
+
+function showNewTopicDialog() { document.getElementById('topicOverlay').classList.add('show'); document.getElementById('newTopicName').focus(); }
+function hideNewTopicDialog() { document.getElementById('topicOverlay').classList.remove('show'); document.getElementById('newTopicName').value = ''; }
+function createTopic() {
+    const name = document.getElementById('newTopicName').value.trim();
+    if (!name) return;
+    if (mqttBroker.createTopic(name)) {
+        mqttBroker.addLogEntry({ topic: 'system', payload: `新主题「${name}」已创建`, time: new Date().toLocaleTimeString(), dir: 'pub' });
+    } else {
+        alert('主题已存在！');
+    }
+    hideNewTopicDialog();
+}
+function selectTopic(name) {
+    selectedTopic = name;
+    mqttBroker.renderTopics();
+    if (name === null) {
+        // 显示全部消息
+        mqttBroker.refreshLog();
+    } else {
+        // 显示该主题的消息列表
+        const log = document.getElementById('mqttLog');
+        const msgs = mqttBroker.getMessagesForTopic(name);
+        if (msgs.length === 0) {
+            log.innerHTML = '<div style="color:#888;">该主题暂无消息</div>';
+        } else {
+            log.innerHTML = '';
+            msgs.forEach(msg => {
+                const cls = msg.dir === 'pub' ? 'log-pub' : 'log-sub';
+                const arrow = msg.dir === 'pub' ? '→' : '←';
+                const label = msg.dir === 'pub' ? '发布' : '订阅';
+                log.innerHTML += `<div><span class="log-time">[${msg.time}]</span> <span class="${cls}">${label}${arrow} ${msg.topic}: ${msg.payload}</span></div>`;
+            });
+            log.scrollTop = log.scrollHeight;
+        }
+    }
+}
+
+function deleteTopicPrompt(name) {
+    if (confirm(`确定要删除主题「${name}」吗？`)) {
+        if (mqttBroker.deleteTopic(name)) {
+            if (selectedTopic === name) selectTopic(null);
+            mqttBroker.addLogEntry({ topic: 'system', payload: `主题「${name}」已删除`, time: new Date().toLocaleTimeString(), dir: 'pub' });
+        } else {
+            alert('预设主题不可删除！');
+        }
+    }
+}
+
+// ==================== 元件类型定义 ====================
+const COMP_DEFS_A = {
+    esp32: {
+        name: 'ESP32-A 主控板(发布端)', cssClass: 'comp-esp32', w: 200, h: 180, icon: '🎛️',
+        pins: [
+            { id:'esp32_3v3',  label:'3.3V',  x:0,  y:20, side:'left' },
+            { id:'esp32_gnd',  label:'GND',   x:0,  y:44, side:'left' },
+            { id:'esp32_gpio5',label:'GPIO5', x:0,  y:68, side:'left' },
+            { id:'esp32_gpio13',label:'GPIO13',x:200,y:44, side:'right' },
+            { id:'esp32_gpio14',label:'GPIO14',x:200,y:68, side:'right' },
+            { id:'esp32_gpio26',label:'GPIO26',x:200,y:92, side:'right' },
+            { id:'esp32_gpio27',label:'GPIO27',x:200,y:116,side:'right' },
+        ]
+    },
+    dht22: {
+        name: 'DHT22 温湿度传感器', cssClass: 'comp-dht22', w: 180, h: 195, icon: '🌡️',
+        pins: [
+            { id:'dht_sig', label:'SIG', x:0,   y:55, side:'left' },
+            { id:'dht_vcc', label:'VCC', x:180, y:45, side:'right' },
+            { id:'dht_gnd', label:'GND', x:180, y:80, side:'right' },
+        ]
+    },
+    lcd: {
+        name: 'LCD1602 显示屏', cssClass: 'comp-lcd', w: 190, h: 145, icon: '🖥️',
+        pins: [
+            { id:'lcd_gnd', label:'GND', x:0, y:24, side:'left' },
+            { id:'lcd_vcc', label:'VCC', x:0, y:52, side:'left' },
+            { id:'lcd_sda', label:'SDA', x:0, y:80, side:'left' },
+            { id:'lcd_scl', label:'SCL', x:0, y:108,side:'left' },
+        ]
+    },
+    buzzer: {
+        name: '蜂鸣器模块', cssClass: 'comp-buzzer', w: 100, h: 95, icon: '🔊',
+        pins: [
+            { id:'buzzer_sig', label:'SIG', x:30, y:95, side:'bottom' },
+            { id:'buzzer_gnd', label:'GND', x:70, y:95, side:'bottom' },
+        ]
+    },
+    'led-r': {
+        name: '红色LED', cssClass: 'comp-led-r', w: 90, h: 95, icon: '🔴',
+        pins: [
+            { id:'ledr_sig', label:'SIG', x:28, y:95, side:'bottom' },
+            { id:'ledr_gnd', label:'GND', x:62, y:95, side:'bottom' },
+        ]
+    },
+};
+
+const COMP_DEFS_B = {
+    esp32b: {
+        name: 'ESP32-B 主控板(接收端)', cssClass: 'comp-esp32', w: 180, h: 150, icon: '🎛️',
+        pins: [
+            { id:'esp32b_3v3',  label:'3.3V',  x:0,  y:20, side:'left' },
+            { id:'esp32b_gnd',  label:'GND',   x:0,  y:44, side:'left' },
+            { id:'esp32b_gpio13',label:'GPIO13',x:180,y:44, side:'right' },
+            { id:'esp32b_gpio14',label:'GPIO14',x:180,y:68, side:'right' },
+            { id:'esp32b_gpio26',label:'GPIO26',x:180,y:92, side:'right' },
+            { id:'esp32b_gpio27',label:'GPIO27',x:180,y:116,side:'right' },
+        ]
+    },
+    lcd: {
+        name: 'LCD1602 显示屏', cssClass: 'comp-lcd', w: 190, h: 145, icon: '🖥️',
+        pins: [
+            { id:'lcd_gnd', label:'GND', x:0, y:24, side:'left' },
+            { id:'lcd_vcc', label:'VCC', x:0, y:52, side:'left' },
+            { id:'lcd_sda', label:'SDA', x:0, y:80, side:'left' },
+            { id:'lcd_scl', label:'SCL', x:0, y:108,side:'left' },
+        ]
+    },
+    buzzer: {
+        name: '蜂鸣器模块', cssClass: 'comp-buzzer', w: 100, h: 95, icon: '🔊',
+        pins: [
+            { id:'buzzer_sig', label:'SIG', x:30, y:95, side:'bottom' },
+            { id:'buzzer_gnd', label:'GND', x:70, y:95, side:'bottom' },
+        ]
+    },
+    'led-r': {
+        name: '红色LED', cssClass: 'comp-led-r', w: 90, h: 95, icon: '🔴',
+        pins: [
+            { id:'ledr_sig', label:'SIG', x:28, y:95, side:'bottom' },
+            { id:'ledr_gnd', label:'GND', x:62, y:95, side:'bottom' },
+        ]
+    },
+};
+
+// ==================== 全局状态 ====================
+let currentTab = 'A';
+const state = {
+    A: { components: [], wires: [], compIdCounter: 0, wireIdCounter: 0, selectedComp: null, wireStart: null, compDefs: COMP_DEFS_A },
+    B: { components: [], wires: [], compIdCounter: 0, wireIdCounter: 0, selectedComp: null, wireStart: null, compDefs: COMP_DEFS_B },
+};
+let contextTarget = null;
+let temperature = 26, humidity = 60, threshold = 40;
+let blocklyWorkspace = null;
+var wsStateA = null, wsStateB = null;
+let isBlankMode = false;
+let isRunning = false;
+let selectedTopic = null; // null=显示全部消息
+
+function st() { return state[currentTab]; }
+function workspace() { return document.getElementById('workspace' + currentTab); }
+function wireLayer() { return document.getElementById('wireLayer' + currentTab); }
+function compDefs() { return st().compDefs; }
+
+// ==================== 仿真状态 (每板独立) ====================
+const simA = { lcdText: '', ledRed: false, buzzer: false };
+const simB = { lcdText: '', ledRed: false, buzzer: false };
+// 板B收到的MQTT消息上下文
+let mqttContext = { topic: '', payload: '' };
+
+// ==================== MQTT弹窗 ====================
+function toggleMqttPopup() {
+    var p = document.getElementById('mqttPanel');
+    p.classList.toggle('active');
+}
+(function initMqttDrag() {
+    var panel = document.getElementById('mqttPanel');
+    var hdr = document.getElementById('mqttDragHandle');
+    if (!panel || !hdr) return;
+    hdr.addEventListener('mousedown', function(e) {
+        e.preventDefault();
+        var dx = e.clientX - panel.offsetLeft;
+        var dy = e.clientY - panel.offsetTop;
+        function mv(ev) { panel.style.left = (ev.clientX - dx) + 'px'; panel.style.top = (ev.clientY - dy) + 'px'; panel.style.transform = 'none'; }
+        function up() { document.removeEventListener('mousemove', mv); document.removeEventListener('mouseup', up); }
+        document.addEventListener('mousemove', mv);
+        document.addEventListener('mouseup', up);
+    });
+})();
+
+// ==================== 标签页切换 ====================
+function switchTab(tab) {
+    if (currentTab === tab) return;
+    // 保存当前工作区状态
+    if (blocklyWorkspace && currentTab !== 'MQTT') saveWorkspaceState();
+    if (currentTab !== 'MQTT') {
+        var p = document.getElementById('palette' + currentTab);
+        var w = document.getElementById('workspace' + currentTab);
+        if (p) p.classList.remove('active');
+        if (w) w.classList.remove('active');
+    } else {
+        document.getElementById('mqttPanel').classList.remove('active');
+    }
+    currentTab = tab;
+    if (tab === "MQTT") { toggleMqttPopup(); return; }
+    var tp = document.getElementById('palette' + tab);
+    var tw = document.getElementById('workspace' + tab);
+    if (tp) tp.classList.add('active');
+    if (tw) tw.classList.add('active');
+    // 恢复工作区 + 更新标签
+    document.getElementById('blocklyTabLabel').textContent = tab === 'A' ? '板A · 发布端' : '板B · 接收端';
+    if (blocklyWorkspace) { restoreWorkspaceState(); setTimeout(function() { Blockly.svgResize(blocklyWorkspace); }, 100); }
+
+    // 更新标签按钮样式
+    document.querySelectorAll('.tab-btn').forEach(b => b.classList.remove('active'));
+    document.querySelector(`.tab-btn[data-tab="${tab}"]`).classList.add('active');
+
+    updateHint();
+}
+
+// ==================== 创建元件 DOM ====================
+function createComponent(type, x, y) {
+    const s = st();
+    const def = s.compDefs[type];
+    if (!def) return null;
+    const id = 'comp_' + (++s.compIdCounter);
+
+    const el = document.createElement('div');
+    el.className = 'component ' + def.cssClass;
+    el.id = id;
+    el.style.left = x + 'px'; el.style.top = y + 'px';
+    el.style.width = def.w + 'px'; el.style.height = def.h + 'px';
+    el.setAttribute('data-compid', id);
+    el.setAttribute('data-type', type);
+
+    let innerHTML = `<div class="comp-header">${def.name}</div><div class="comp-body">`;
+    if (type === 'lcd') {
+        innerHTML += `<div style="text-align:center;"><div class="comp-visual">${def.icon}</div><div class="lcd-screen" id="lcdScreen_${id}">等待数据...</div></div>`;
+    } else if (type === 'dht22') {
+        innerHTML += `<div style="text-align:center;width:100%;">
+            <div class="comp-visual" style="font-size:1.5rem;">🌡️ 温度 <b id="dhtTemp_${id}">26</b>°C</div>
+            <input type="range" id="dhtTempSlider_${id}" min="0" max="50" value="26"
+                style="width:90%;accent-color:#e67e22;" onmousedown="event.stopPropagation()"
+                oninput="onDhtSliderChange('${id}')">
+            <div class="comp-visual" style="font-size:1.5rem;">💧 湿度 <b id="dhtHum_${id}">60</b>%</div>
+            <input type="range" id="dhtHumSlider_${id}" min="0" max="100" value="60"
+                style="width:90%;accent-color:#3498db;" onmousedown="event.stopPropagation()"
+                oninput="onDhtSliderChange('${id}')">
+        </div>`;
+    } else {
+        innerHTML += `<div class="comp-visual">${def.icon}</div>`;
+    }
+    innerHTML += '</div>';
+    el.innerHTML = innerHTML;
+
+    const pinEls = {};
+    def.pins.forEach(pin => {
+        const pinEl = document.createElement('div');
+        pinEl.className = 'pin';
+        pinEl.id = 'pin_' + id + '_' + pin.id;
+        pinEl.style.left = pin.x + 'px'; pinEl.style.top = pin.y + 'px';
+        pinEl.setAttribute('data-compid', id);
+        pinEl.setAttribute('data-pinid', pin.id);
+        pinEl.title = pin.label;
+        const lbl = document.createElement('span');
+        lbl.className = 'pin-label ' + pin.side;
+        lbl.textContent = pin.label;
+        pinEl.appendChild(lbl);
+        pinEl.addEventListener('mousedown', (e) => onPinMouseDown(e, id, pin.id, pinEl));
+        el.appendChild(pinEl);
+        pinEls[pin.id] = pinEl;
+    });
+
+    el.addEventListener('mousedown', (e) => onCompMouseDown(e, id, el));
+    el.addEventListener('contextmenu', (e) => onCompContextMenu(e, id));
+    workspace().appendChild(el);
+
+    s.components.push({ id, type, x, y, el, pinEls });
+    updateHint();
+    return s.components[s.components.length - 1];
+}
+
+// ==================== 元件拖动 ====================
+function onCompMouseDown(e, compId, el) {
+    if (e.target.classList.contains('pin')) return;
+    if (e.button !== 0) return;
+    e.preventDefault();
+    selectComponent(compId);
+    const comp = st().components.find(c => c.id === compId);
+    if (!comp) return;
+    const startX = e.clientX, startY = e.clientY;
+    const origX = comp.x, origY = comp.y;
+    el.classList.add('dragging');
+    function onMove(ev) {
+        comp.x = Math.max(0, origX + ev.clientX - startX);
+        comp.y = Math.max(0, origY + ev.clientY - startY);
+        el.style.left = comp.x + 'px'; el.style.top = comp.y + 'px';
+        updateAllWires();
+    }
+    function onUp() { el.classList.remove('dragging'); document.removeEventListener('mousemove', onMove); document.removeEventListener('mouseup', onUp); }
+    document.addEventListener('mousemove', onMove);
+    document.addEventListener('mouseup', onUp);
+}
+
+function selectComponent(compId) {
+    st().components.forEach(c => c.el.classList.remove('selected'));
+    st().selectedComp = st().components.find(c => c.id === compId);
+    if (st().selectedComp) st().selectedComp.el.classList.add('selected');
+}
+
+// ==================== 引脚连线 ====================
+function onPinMouseDown(e, compId, pinId, pinEl) {
+    e.preventDefault(); e.stopPropagation();
+    const s = st();
+    if (s.wireStart) {
+        if (s.wireStart.compId === compId && s.wireStart.pinId === pinId) { cancelWireStart(); return; }
+        addWire(s.wireStart.compId, s.wireStart.pinId, compId, pinId);
+        cancelWireStart(); return;
+    }
+    s.wireStart = { compId, pinId, pinEl };
+    pinEl.classList.add('highlight');
+}
+
+function cancelWireStart() {
+    const s = st();
+    if (s.wireStart) { s.wireStart.pinEl.classList.remove('highlight'); s.wireStart = null; }
+}
+
+function addWire(fromCompId, fromPinId, toCompId, toPinId) {
+    const s = st();
+    const exists = s.wires.find(w =>
+        (w.fromCompId === fromCompId && w.fromPinId === fromPinId && w.toCompId === toCompId && w.toPinId === toPinId) ||
+        (w.fromCompId === toCompId && w.fromPinId === toPinId && w.toCompId === fromCompId && w.toPinId === fromPinId)
+    );
+    if (exists) return;
+    const fromComp = s.components.find(c => c.id === fromCompId);
+    const toComp = s.components.find(c => c.id === toCompId);
+    if (!fromComp || !toComp) return;
+
+    const path = document.createElementNS('http://www.w3.org/2000/svg', 'path');
+    path.setAttribute('stroke', '#e74c3c'); path.setAttribute('stroke-width', '2.5');
+    path.setAttribute('fill', 'none'); path.setAttribute('stroke-linecap', 'round');
+    path.setAttribute('data-wireid', 'wire_' + (s.wireIdCounter + 1));
+    path.style.pointerEvents = 'stroke';
+    path.addEventListener('contextmenu', (e) => onWireContextMenu(e, 'wire_' + (s.wireIdCounter + 1)));
+    wireLayer().appendChild(path);
+
+    const wire = { id: 'wire_' + (++s.wireIdCounter), fromCompId, fromPinId, toCompId, toPinId, pathEl: path };
+    s.wires.push(wire);
+    if (fromComp.pinEls[fromPinId]) fromComp.pinEls[fromPinId].classList.add('connected');
+    if (toComp.pinEls[toPinId]) toComp.pinEls[toPinId].classList.add('connected');
+    updateWirePath(wire);
+}
+
+function updateWirePath(wire) {
+    const s = st();
+    const fromComp = s.components.find(c => c.id === wire.fromCompId);
+    const toComp = s.components.find(c => c.id === wire.toCompId);
+    if (!fromComp || !toComp) return;
+    const fromDef = s.compDefs[fromComp.type];
+    const toDef = s.compDefs[toComp.type];
+    const fromPin = fromDef.pins.find(p => p.id === wire.fromPinId);
+    const toPin = toDef.pins.find(p => p.id === wire.toPinId);
+    if (!fromPin || !toPin) return;
+    const x1 = fromComp.x + fromPin.x, y1 = fromComp.y + fromPin.y;
+    const x2 = toComp.x + toPin.x, y2 = toComp.y + toPin.y;
+    const dx = Math.abs(x2 - x1) * 0.5;
+    wire.pathEl.setAttribute('d', `M ${x1} ${y1} C ${x1 + dx} ${y1}, ${x2 - dx} ${y2}, ${x2} ${y2}`);
+}
+
+function updateAllWires() {
+    st().wires.forEach(w => updateWirePath(w));
+    if (dualView) {
+        var prev = currentTab;
+        if (prev !== 'A') { currentTab = 'A'; state.A.wires.forEach(w => updateWirePath(w)); }
+        if (prev !== 'B') { currentTab = 'B'; state.B.wires.forEach(w => updateWirePath(w)); }
+        currentTab = prev;
+    }
+}
+
+function removeWire(wireId) {
+    const s = st();
+    const idx = s.wires.findIndex(w => w.id === wireId);
+    if (idx === -1) return;
+    const wire = s.wires[idx];
+    wire.pathEl.remove();
+    const hasOtherWire = (cid, pid, excludeId) =>
+        s.wires.some(w => w.id !== excludeId && ((w.fromCompId === cid && w.fromPinId === pid) || (w.toCompId === cid && w.toPinId === pid)));
+    const fComp = s.components.find(c => c.id === wire.fromCompId);
+    const tComp = s.components.find(c => c.id === wire.toCompId);
+    if (fComp && fComp.pinEls[wire.fromPinId] && !hasOtherWire(wire.fromCompId, wire.fromPinId, wireId))
+        fComp.pinEls[wire.fromPinId].classList.remove('connected');
+    if (tComp && tComp.pinEls[wire.toPinId] && !hasOtherWire(wire.toCompId, wire.toPinId, wireId))
+        tComp.pinEls[wire.toPinId].classList.remove('connected');
+    s.wires.splice(idx, 1);
+}
+
+function undoWire() { const s = st(); if (s.wires.length > 0) removeWire(s.wires[s.wires.length - 1].id); }
+
+function clearAllWires() {
+    const s = st();
+    if (s.wires.length === 0) return;
+    if (!confirm('确定要清除当前板的所有连线吗？')) return;
+    while (s.wires.length > 0) removeWire(s.wires[0].id);
+}
+
+function resetCircuit() {
+    if (!confirm('确定要重置当前板的电路吗？')) return;
+    clearAll();
+    presetCircuitForTab(currentTab);
+}
+
+function clearAll() {
+    const s = st();
+    while (s.wires.length > 0) removeWire(s.wires[0].id);
+    s.components.forEach(c => c.el.remove());
+    s.components = [];
+    s.selectedComp = null;
+    s.compIdCounter = 0;
+    s.wireIdCounter = 0;
+}
+
+// ==================== 右键菜单 ====================
+function onCompContextMenu(e, compId) {
+    e.preventDefault();
+    contextTarget = { type: 'comp', id: compId };
+    const menu = document.getElementById('contextMenu');
+    menu.innerHTML = '<div onclick="deleteSelectedComp()">🗑 删除元件</div>';
+    menu.style.left = e.clientX + 'px'; menu.style.top = e.clientY + 'px';
+    menu.classList.add('show');
+}
+
+function onWireContextMenu(e, wireId) {
+    e.preventDefault(); e.stopPropagation();
+    contextTarget = { type: 'wire', id: wireId };
+    const menu = document.getElementById('contextMenu');
+    menu.innerHTML = '<div onclick="deleteSelectedWire()">✂ 删除连线</div>';
+    menu.style.left = e.clientX + 'px'; menu.style.top = e.clientY + 'px';
+    menu.classList.add('show');
+}
+
+function deleteSelectedComp() {
+    if (!contextTarget || contextTarget.type !== 'comp') return;
+    const s = st();
+    const compId = contextTarget.id;
+    s.wires.filter(w => w.fromCompId === compId || w.toCompId === compId).forEach(w => removeWire(w.id));
+    const idx = s.components.findIndex(c => c.id === compId);
+    if (idx !== -1) { s.components[idx].el.remove(); s.components.splice(idx, 1); }
+    if (s.selectedComp && s.selectedComp.id === compId) s.selectedComp = null;
+    contextTarget = null; hideContextMenu(); updateHint();
+}
+
+function deleteSelectedWire() {
+    if (!contextTarget || contextTarget.type !== 'wire') return;
+    removeWire(contextTarget.id);
+    contextTarget = null; hideContextMenu();
+}
+
+function hideContextMenu() { document.getElementById('contextMenu').classList.remove('show'); }
+
+document.addEventListener('click', (e) => {
+    if (!e.target.closest('.context-menu')) hideContextMenu();
+    if (!e.target.closest('.pin') && st().wireStart) cancelWireStart();
+});
+
+// ==================== 元件库拖入 ====================
+function initPaletteDrag(paletteId) {
+    document.querySelectorAll('#' + paletteId + ' .palette-item').forEach(item => {
+        item.addEventListener('dragstart', (e) => {
+            e.dataTransfer.setData('text/plain', item.getAttribute('data-type'));
+            item.style.opacity = '0.5';
+        });
+        item.addEventListener('dragend', (e) => { item.style.opacity = '1'; });
+        item.addEventListener('dblclick', () => {
+            const type = item.getAttribute('data-type');
+            const def = st().compDefs[type];
+            const cr = document.getElementById('workspaceContainer').getBoundingClientRect();
+            const cx = cr.width / 2 + (-workspacePanX / workspaceZoomLevel) - def.w / 2;
+            const cy = cr.height / 2 + (-workspacePanY / workspaceZoomLevel) - def.h / 2;
+            createComponent(type, Math.max(0, cx), Math.max(0, cy));
+        });
+    });
+}
+initPaletteDrag('paletteA');
+initPaletteDrag('paletteB');
+
+const workspaceContainer = document.getElementById('workspaceContainer');
+var workspaceZoomLevel = 1.0;
+var workspacePanX = 0, workspacePanY = 0;
+
+function applyWorkspaceTransform() {
+    var ws = document.querySelector('.workspace.active') || document.getElementById('workspaceA');
+    if (!ws) return;
+    ws.style.transform = 'translate(' + workspacePanX + 'px,' + workspacePanY + 'px) scale(' + workspaceZoomLevel + ')';
+}
+
+function zoomWorkspace(delta, reset) {
+    if (reset) { workspaceZoomLevel = 1.0; workspacePanX = 0; workspacePanY = 0; }
+    else { workspaceZoomLevel = Math.min(2.0, Math.max(0.3, workspaceZoomLevel + delta)); }
+    applyWorkspaceTransform();
+    document.getElementById('zoomLabel').textContent = Math.round(workspaceZoomLevel * 100) + '%';
+}
+
+workspaceContainer.addEventListener('wheel', function(e) {
+    if (e.ctrlKey || e.metaKey) {
+        e.preventDefault();
+        zoomWorkspace(e.deltaY < 0 ? 0.1 : -0.1);
+    }
+}, { passive: false });
+
+// 拖拽平移画布（中键或Alt+左键拖拽空白区域）
+var panning = false, panStartX, panStartY, panOrigX, panOrigY;
+workspaceContainer.addEventListener('mousedown', function(e) {
+    if (e.target.closest('.component') || e.target.closest('.pin') || e.target.closest('.palette-item') || e.target.closest('button')) return;
+    if (e.button === 1 || e.button === 2 || (e.button === 0 && e.altKey)) {
+        e.preventDefault();
+        panning = true;
+        panStartX = e.clientX; panStartY = e.clientY;
+        panOrigX = workspacePanX; panOrigY = workspacePanY;
+        workspaceContainer.classList.add('grabbing');
+    }
+});
+document.addEventListener('mousemove', function(e) {
+    if (!panning) return;
+    var dx = (e.clientX - panStartX) / workspaceZoomLevel;
+    var dy = (e.clientY - panStartY) / workspaceZoomLevel;
+    workspacePanX = panOrigX + dx;
+    workspacePanY = panOrigY + dy;
+    applyWorkspaceTransform();
+});
+document.addEventListener('mouseup', function() {
+    panning = false; workspaceContainer.classList.remove('grabbing');
+});
+workspaceContainer.addEventListener('contextmenu', function(e) {
+    if (e.altKey) e.preventDefault();
+});
+
+workspaceContainer.addEventListener('dragover', (e) => { e.preventDefault(); e.dataTransfer.dropEffect = 'copy'; });
+workspaceContainer.addEventListener('drop', (e) => {
+    e.preventDefault();
+    const type = e.dataTransfer.getData('text/plain');
+    const s = st();
+    if (!type || !s.compDefs[type]) return;
+    const cr = workspaceContainer.getBoundingClientRect();
+    const def = s.compDefs[type];
+    const x = e.clientX - cr.left + (-workspacePanX / workspaceZoomLevel) - def.w / 2;
+    const y = e.clientY - cr.top + (-workspacePanY / workspaceZoomLevel) - def.h / 2;
+    createComponent(type, Math.max(0, x), Math.max(0, y));
+});
+
+function updateHint() {
+    if (currentTab === 'MQTT') return;
+    const hintEl = document.getElementById('hint' + currentTab);
+    hintEl.style.display = st().components.length === 0 ? 'block' : 'none';
+}
+
+// ==================== 帮助弹窗 ====================
+function showHelp() { document.getElementById('helpOverlay').classList.add('show'); }
+function hideHelp() { document.getElementById('helpOverlay').classList.remove('show'); }
+
+// ==================== 预设电路 ====================
+function presetCircuitForTab(tab) {
+    const prev = currentTab;
+    if (prev !== tab) switchTab(tab);
+    clearAll();
+    if (tab === 'A') {
+        const layout = [
+            { type:'esp32', x:350, y:260 },
+            { type:'dht22', x:60,  y:240 },
+            { type:'lcd',   x:610, y:170 },
+            { type:'led-r', x:650, y:500 },
+            { type:'buzzer',x:500, y:520 },
+        ];
+        layout.forEach(item => createComponent(item.type, item.x, item.y));
+    } else {
+        const layout = [
+            { type:'esp32b',x:380, y:260 },
+            { type:'lcd',   x:650, y:180 },
+            { type:'led-r', x:680, y:500 },
+            { type:'buzzer',x:530, y:520 },
+        ];
+        layout.forEach(item => createComponent(item.type, item.x, item.y));
+    }
+    setTimeout(() => {
+        const saved = currentTab;
+        if (saved !== tab) switchTab(tab);
+        autoWireCurrent();
+        if (saved !== tab) switchTab(saved);
+    }, 200);
+}
+
+function autoWireCurrent() {
+    const s = st();
+    if (currentTab === 'A') {
+        const esp = s.components.find(c => c.type === 'esp32');
+        const dht = s.components.find(c => c.type === 'dht22');
+        const lcd = s.components.find(c => c.type === 'lcd');
+        const led = s.components.find(c => c.type === 'led-r');
+        const buz = s.components.find(c => c.type === 'buzzer');
+        if (!esp) return;
+        if (dht) { addWire(dht.id,'dht_sig',esp.id,'esp32_gpio5'); addWire(dht.id,'dht_vcc',esp.id,'esp32_3v3'); addWire(dht.id,'dht_gnd',esp.id,'esp32_gnd'); }
+        if (lcd) { addWire(lcd.id,'lcd_sda',esp.id,'esp32_gpio13'); addWire(lcd.id,'lcd_scl',esp.id,'esp32_gpio14'); addWire(lcd.id,'lcd_vcc',esp.id,'esp32_3v3'); addWire(lcd.id,'lcd_gnd',esp.id,'esp32_gnd'); }
+        if (led) { addWire(led.id,'ledr_sig',esp.id,'esp32_gpio27'); addWire(led.id,'ledr_gnd',esp.id,'esp32_gnd'); }
+        if (buz) { addWire(buz.id,'buzzer_sig',esp.id,'esp32_gpio26'); addWire(buz.id,'buzzer_gnd',esp.id,'esp32_gnd'); }
+    } else {
+        const esp = s.components.find(c => c.type === 'esp32b');
+        const lcd = s.components.find(c => c.type === 'lcd');
+        const led = s.components.find(c => c.type === 'led-r');
+        const buz = s.components.find(c => c.type === 'buzzer');
+        if (!esp) return;
+        if (lcd) { addWire(lcd.id,'lcd_sda',esp.id,'esp32b_gpio13'); addWire(lcd.id,'lcd_scl',esp.id,'esp32b_gpio14'); addWire(lcd.id,'lcd_vcc',esp.id,'esp32b_3v3'); addWire(lcd.id,'lcd_gnd',esp.id,'esp32b_gnd'); }
+        if (led) { addWire(led.id,'ledr_sig',esp.id,'esp32b_gpio27'); addWire(led.id,'ledr_gnd',esp.id,'esp32b_gnd'); }
+        if (buz) { addWire(buz.id,'buzzer_sig',esp.id,'esp32b_gpio26'); addWire(buz.id,'buzzer_gnd',esp.id,'esp32b_gnd'); }
+    }
+}
+
+// ==================== 示例/空白 ====================
+function clearToBlank() {
+    if (!confirm('确定要清空所有电路和积木吗？学生将从头开始搭建。')) return;
+    ['A','B'].forEach(tab => { switchTab(tab); clearAll(); });
+    if (blocklyWorkspace) { blocklyWorkspace.clear(); wsStateA = null; wsStateB = null; }
+    switchTab('A');
+    resetSim();
+    document.getElementById('codeOutput').innerHTML = '<span class="label">// 生成的 JavaScript 代码将显示在这里</span>';
+    document.getElementById('btnSubmit').style.display = '';
+    document.getElementById('btnAutoWire').style.display = '';
+    isBlankMode = true;
+    // 重置MQTT
+    mqttBroker.init();
+    document.getElementById('mqttLog').innerHTML = '<div style="color:#888;">等待消息...</div>';
+}
+
+function loadExample() {
+    if (!confirm('确定要加载示例电路吗？当前电路和积木将被替换。')) return;
+    ['A','B'].forEach(tab => { switchTab(tab); clearAll(); });
+    switchTab('A');
+    presetCircuitForTab('A');
+    switchTab('B');
+    presetCircuitForTab('B');
+    switchTab('A');
+    if (blocklyWorkspace) {
+        blocklyWorkspace.clear(); loadDemoToWorkspace(loadDemoXmlA());
+        wsStateA = Blockly.serialization.workspaces.save(blocklyWorkspace);
+        blocklyWorkspace.clear(); loadDemoToWorkspace(loadDemoXmlB());
+        wsStateB = Blockly.serialization.workspaces.save(blocklyWorkspace);
+        blocklyWorkspace.clear();
+        Blockly.serialization.workspaces.load(wsStateA, blocklyWorkspace);
+    }
+    resetSim();
+    document.getElementById('codeOutput').innerHTML = '<span class="label">// 生成的 JavaScript 代码将显示在这里</span>';
+    document.getElementById('btnSubmit').style.display = 'none';
+    document.getElementById('btnAutoWire').style.display = 'none';
+    isBlankMode = false;
+    mqttBroker.init();
+    document.getElementById('mqttLog').innerHTML = '<div style="color:#888;">等待消息...</div>';
+}
+
+// ==================== 仿真视觉 ====================
+function applySimVisuals() {
+    // 板A LED - 直接通过DOM查找
+    var ledsA = document.querySelectorAll('#workspaceA .comp-led-r .comp-visual');
+    ledsA.forEach(function(vis) {
+        vis.classList.toggle('led-on-red', simA.ledRed);
+        vis.textContent = simA.ledRed ? '❤️' : '🔴';
+    });
+    // 板A LCD — DOM + state回退
+    var lcdsA = document.querySelectorAll('#workspaceA .comp-lcd .lcd-screen');
+    if (lcdsA.length === 0 && state.A && state.A.components) {
+        state.A.components.forEach(function(c) {
+            if (c.type === 'lcd') {
+                var screen = c.el.querySelector('.lcd-screen');
+                if (screen) {
+                    screen.textContent = simA.lcdText || '等待数据...';
+                    screen.classList.toggle('bright', !!simA.lcdText);
+                }
+            }
+        });
+    } else {
+        lcdsA.forEach(function(screen) {
+            screen.textContent = simA.lcdText || '等待数据...';
+            screen.classList.toggle('bright', !!simA.lcdText);
+        });
+    }
+    // 板A 蜂鸣器
+    var buzzersA = document.querySelectorAll('#workspaceA .comp-buzzer .comp-visual');
+    buzzersA.forEach(function(vis) {
+        vis.classList.toggle('buzzer-active', simA.buzzer);
+        vis.textContent = simA.buzzer ? '📢' : '🔊';
+    });
+    // 板B LED
+    var ledsB = document.querySelectorAll('#workspaceB .comp-led-r .comp-visual');
+    ledsB.forEach(function(vis) {
+        vis.classList.toggle('led-on-red', simB.ledRed);
+        vis.textContent = simB.ledRed ? '❤️' : '🔴';
+    });
+    // 板B LCD — 同时用state和DOM两种方式确保更新
+    var lcdsB = document.querySelectorAll('#workspaceB .comp-lcd .lcd-screen');
+    var foundB = lcdsB.length;
+    // 如果DOM选择器找不到，回退到state遍历
+    if (foundB === 0 && state.B && state.B.components) {
+        state.B.components.forEach(function(c) {
+            if (c.type === 'lcd') {
+                var screen = c.el.querySelector('.lcd-screen');
+                if (screen) {
+                    screen.textContent = simB.lcdText || '等待数据...';
+                    screen.classList.toggle('bright', !!simB.lcdText);
+                }
+            }
+        });
+    } else {
+        lcdsB.forEach(function(screen) {
+            screen.textContent = simB.lcdText || '等待数据...';
+            screen.classList.toggle('bright', !!simB.lcdText);
+        });
+    }
+    // 板B 蜂鸣器
+    var buzzersB = document.querySelectorAll('#workspaceB .comp-buzzer .comp-visual');
+    buzzersB.forEach(function(vis) {
+        vis.classList.toggle('buzzer-active', simB.buzzer);
+        vis.textContent = simB.buzzer ? '📢' : '🔊';
+    });
+}
+
+function resetSim() {
+    simA.ledRed = false; simA.buzzer = false;
+    simB.ledRed = false; simB.buzzer = false;
+    mqttContext = { topic: '', payload: '' };
+    applySimVisuals();
+    document.getElementById('simStatus').style.display = 'none';
+}
+
+let dualView = false;
+function toggleDualView() {
+    dualView = !dualView;
+    const main = document.querySelector('.main-area');
+    const btn = document.getElementById('btnDual');
+    if (dualView) {
+        main.classList.add('dual-view');
+        btn.textContent = '🔳 单板切换';
+        btn.style.background = '#2980b9';
+        // 显示两个元件库
+        ['A','B'].forEach(t => {
+            var p = document.getElementById('palette' + t);
+            if (p) p.classList.add('active');
+        });
+        // 两个工作区都显示
+        document.getElementById('workspaceA').classList.add('active');
+        document.getElementById('workspaceB').classList.add('active');
+        // 隐藏MQTT面板
+        document.getElementById('mqttPanel').classList.remove('active');
+    } else {
+        main.classList.remove('dual-view');
+        btn.textContent = '🔲 双板同显';
+        btn.style.background = '#e67e22';
+        // 恢复单板模式
+        ['A','B'].forEach(t => {
+            var p = document.getElementById('palette' + t);
+            if (p) p.classList.remove('active');
+        });
+        document.getElementById('palette' + currentTab).classList.add('active');
+        document.getElementById('workspaceA').classList.remove('active');
+        document.getElementById('workspaceB').classList.remove('active');
+        document.getElementById('workspace' + currentTab).classList.add('active');
+    }
+    // Resize Blockly
+    if (blocklyWorkspace) setTimeout(function(){ Blockly.svgResize(blocklyWorkspace); }, 200);
+    updateAllWires();
+}
+
+function updateCodeOutput(msg) {
+    const el = document.getElementById('codeOutput');
+    const lines = el.textContent.split('\n').filter(l => l.trim() && !l.startsWith('//'));
+    lines.push(`[${new Date().toLocaleTimeString()}] ${msg}`);
+    if (lines.length > 12) lines.splice(0, lines.length - 12);
+    el.innerHTML = '<span class="label">// 运行日志</span>' + lines.join('\n');
+    el.scrollTop = el.scrollHeight;
+}
+
+function sleep(ms) { return new Promise(resolve => setTimeout(resolve, ms)); }
+
+// ==================== 蜂鸣器声音 ====================
+var alarmAudioCtx = null;
+function playAlarmBeep() {
+    try {
+        if (!alarmAudioCtx) {
+            alarmAudioCtx = new (window.AudioContext || window.webkitAudioContext)();
+        }
+        if (alarmAudioCtx.state === 'suspended') {
+            alarmAudioCtx.resume();
+        }
+        var osc = alarmAudioCtx.createOscillator();
+        var gain = alarmAudioCtx.createGain();
+        osc.type = 'square';
+        osc.frequency.value = 880;
+        gain.gain.value = 0.25;
+        osc.connect(gain);
+        gain.connect(alarmAudioCtx.destination);
+        osc.start();
+        gain.gain.setValueAtTime(0.25, alarmAudioCtx.currentTime);
+        gain.gain.exponentialRampToValueAtTime(0.001, alarmAudioCtx.currentTime + 2);
+        osc.stop(alarmAudioCtx.currentTime + 2);
+        updateCodeOutput('[蜂鸣器] 报警音已播放');
+    } catch(e) { updateCodeOutput('[蜂鸣器] 播放失败: ' + e.message); }
+}
+
+// ==================== DHT22滑块实时更新 ====================
+function onDhtSliderChange(compId) {
+    // 读取当前所有DHT22组件的滑块值到全局变量
+    const dhtComp = st().components.find(c => c.id === compId);
+    if (!dhtComp) return;
+    const tempSlider = document.getElementById('dhtTempSlider_' + compId);
+    const humSlider = document.getElementById('dhtHumSlider_' + compId);
+    const tempDisplay = document.getElementById('dhtTemp_' + compId);
+    const humDisplay = document.getElementById('dhtHum_' + compId);
+    if (tempSlider) {
+        temperature = parseInt(tempSlider.value);
+        if (tempDisplay) tempDisplay.textContent = temperature;
+    }
+    if (humSlider) {
+        humidity = parseInt(humSlider.value);
+        if (humDisplay) humDisplay.textContent = humidity;
+    }
+    // 实时更新LCD显示
+    applySimVisuals();
+    updateAllLcdsRealtime();
+}
+
+function updateAllLcdsRealtime() {
+    // 更新板A的LCD
+    state.A.components.forEach(c => {
+        if (c.type === 'lcd') {
+            const screen = c.el.querySelector('.lcd-screen');
+            if (screen && !simA.lcdText) screen.textContent = '温度:' + temperature + '°C 湿度:' + humidity + '%';
+        }
+    });
+}
+
+// ==================== 仿真API (板A — 发布端) ====================
+const simAPI_A = {
+    lcdPrint(text) { simA.lcdText = String(text); applySimVisuals(); updateCodeOutput(`[板A] LCD: "${text}"`); },
+    lcdClear() { simA.lcdText = ''; applySimVisuals(); updateCodeOutput('[板A] LCD 清屏'); },
+    ledRed(state) { simA.ledRed = state; applySimVisuals(); updateCodeOutput(`[板A] 红色LED: ${state?'亮':'灭'}`); },
+    buzzer(state) { simA.buzzer = state; applySimVisuals(); updateCodeOutput(`[板A] 蜂鸣器: ${state?'响':'停'}`); },
+    async buzzerBeep(s) { simA.buzzer = true; applySimVisuals(); updateCodeOutput(`[板A] 蜂鸣器鸣响${s}秒`); await sleep(s*1000); simA.buzzer = false; applySimVisuals(); },
+    async wait(s) { updateCodeOutput(`[板A] 等待${s}秒...`); await sleep(s*1000); },
+    getTemperature() { return temperature; },
+    getHumidity() { return humidity; },
+    mqttPublish(topic, payload) { mqttBroker.publish(topic, payload); updateCodeOutput(`[板A] MQTT发布→ ${topic}: ${payload}`); },
+};
+
+// 仿真API (板B — 接收端)
+const simAPI_B = {
+    lcdPrint(text) { simB.lcdText = String(text); applySimVisuals(); updateCodeOutput(`[板B] LCD: "${text}"`); },
+    lcdClear() { simB.lcdText = ''; applySimVisuals(); updateCodeOutput('[板B] LCD 清屏'); },
+    ledRed(state) { simB.ledRed = state; applySimVisuals(); updateCodeOutput(`[板B] 红色LED: ${state?'亮':'灭'}`); },
+    buzzer(state) { simB.buzzer = state; applySimVisuals(); updateCodeOutput(`[板B] 蜂鸣器: ${state?'响':'停'}`); },
+    async buzzerBeep(s) { simB.buzzer = true; applySimVisuals(); updateCodeOutput(`[板B] 蜂鸣器鸣响${s}秒`); await sleep(s*1000); simB.buzzer = false; applySimVisuals(); },
+    async wait(s) { updateCodeOutput(`[板B] 等待${s}秒...`); await sleep(s*1000); },
+    getMqttTopic() { return mqttContext.topic; },
+    getMqttPayload() { return mqttContext.payload; },
+    mqttSubscribe(topic) { mqttBroker.subscribe(topic, 'esp32b'); updateCodeOutput(`[板B] MQTT订阅← ${topic}`); },
+};
+
+// 当前活跃板的API (用于积木执行)
+function activeAPI() { return currentTab === 'A' ? simAPI_A : simAPI_B; }
+
+// ==================== Blockly 积木定义 ====================
+// ---- 板A积木 ----
+const BLOCKS_A = [
+    { type:'on_program_start_a', message0:'🚀 程序初始化', message1:'%1', args1:[{type:'input_statement',name:'DO'}], colour:330 },
+    { type:'on_temp_update', message0:'🌡 当温湿度数据更新时', message1:'%1', args1:[{type:'input_statement',name:'DO'}], colour:230 },
+    { type:'get_temperature', message0:'当前温度 (°C)', output:'Number', colour:160 },
+    { type:'get_humidity', message0:'当前湿度 (%)', output:'Number', colour:160 },
+    { type:'mqtt_publish', message0:'📤 MQTT 发布到主题 %1 消息 %2',
+        args0:[{type:'field_input',name:'TOPIC',text:'sensor/temperature'},{type:'input_value',name:'PAYLOAD',check:['String','Number']}],
+        previousStatement:null, nextStatement:null, colour:60 },
+    { type:'lcd_print_a', message0:'🖥️ LCD 显示 %1', args0:[{type:'input_value',name:'TEXT',check:['String','Number']}], previousStatement:null, nextStatement:null, colour:200 },
+    { type:'lcd_clear_a', message0:'🖥️ LCD 清屏', previousStatement:null, nextStatement:null, colour:200 },
+    { type:'led_red_a', message0:'🔴 红色LED %1', args0:[{type:'field_dropdown',name:'STATE',options:[['点亮','ON'],['熄灭','OFF']]}], previousStatement:null, nextStatement:null, colour:0 },
+    { type:'buzzer_ctrl_a', message0:'🔊 蜂鸣器 %1', args0:[{type:'field_dropdown',name:'STATE',options:[['鸣响','ON'],['停止','OFF']]}], previousStatement:null, nextStatement:null, colour:40 },
+    { type:'buzzer_beep_a', message0:'🔊 蜂鸣器 鸣响 %1 秒', args0:[{type:'field_number',name:'DURATION',value:2,min:0.5,max:10,precision:0.5}], previousStatement:null, nextStatement:null, colour:40 },
+    { type:'wait_sec_a', message0:'⏱ 等待 %1 秒', args0:[{type:'field_number',name:'DURATION',value:1,min:0.1,max:10,precision:0.1}], previousStatement:null, nextStatement:null, colour:330 },
+    { type:'wifi_connect_a', message0:'📶 WiFi连接 SSID: %1 密码: %2', args0:[{type:'field_input',name:'SSID',text:'IoT-Network'},{type:'field_input',name:'PASS',text:'12345678'}], previousStatement:null, nextStatement:null, colour:290 },
+    { type:'mqtt_connect_a', message0:'📡 MQTT连接 服务器: %1', args0:[{type:'field_input',name:'BROKER',text:'mqtt://broker.local'}], previousStatement:null, nextStatement:null, colour:60 },
+    { type:'forever_a', message0:'🔁 每隔 %1 秒', args0:[{type:'field_number',name:'INTERVAL',value:1,min:0.1,max:60,precision:0.1}], message1:'%1', args1:[{type:'input_statement',name:'DO'}], previousStatement:null, nextStatement:null, colour:330 },
+    { type:'serial_print_a', message0:'📠 串口打印 %1', args0:[{type:'input_value',name:'TEXT',check:['String','Number']}], previousStatement:null, nextStatement:null, colour:180 },
+];
+
+// ---- 板B积木 ----
+const BLOCKS_B = [
+    { type:'on_program_start_b', message0:'🚀 程序初始化', message1:'%1', args1:[{type:'input_statement',name:'DO'}], colour:330 },
+    { type:'on_mqtt_message', message0:'📡 当收到 MQTT 消息时', message1:'%1', args1:[{type:'input_statement',name:'DO'}], colour:230 },
+    { type:'mqtt_topic', message0:'消息主题', output:'String', colour:160 },
+    { type:'mqtt_payload', message0:'消息内容', output:'String', colour:160 },
+    { type:'mqtt_subscribe_b', message0:'📥 MQTT 订阅主题 %1', args0:[{type:'field_input',name:'TOPIC',text:'sensor/temperature'}], previousStatement:null, nextStatement:null, colour:60 },
+    { type:'lcd_print_b', message0:'🖥️ LCD 显示 %1', args0:[{type:'input_value',name:'TEXT',check:['String','Number']}], previousStatement:null, nextStatement:null, colour:200 },
+    { type:'lcd_clear_b', message0:'🖥️ LCD 清屏', previousStatement:null, nextStatement:null, colour:200 },
+    { type:'led_red_b', message0:'🔴 红色LED %1', args0:[{type:'field_dropdown',name:'STATE',options:[['点亮','ON'],['熄灭','OFF']]}], previousStatement:null, nextStatement:null, colour:0 },
+    { type:'buzzer_ctrl_b', message0:'🔊 蜂鸣器 %1', args0:[{type:'field_dropdown',name:'STATE',options:[['鸣响','ON'],['停止','OFF']]}], previousStatement:null, nextStatement:null, colour:40 },
+    { type:'buzzer_beep_b', message0:'🔊 蜂鸣器 鸣响 %1 秒', args0:[{type:'field_number',name:'DURATION',value:2,min:0.5,max:10,precision:0.5}], previousStatement:null, nextStatement:null, colour:40 },
+    { type:'wait_sec_b', message0:'⏱ 等待 %1 秒', args0:[{type:'field_number',name:'DURATION',value:1,min:0.1,max:10,precision:0.1}], previousStatement:null, nextStatement:null, colour:330 },
+    { type:'wifi_connect_b', message0:'📶 WiFi连接 SSID: %1 密码: %2', args0:[{type:'field_input',name:'SSID',text:'IoT-Network'},{type:'field_input',name:'PASS',text:'12345678'}], previousStatement:null, nextStatement:null, colour:290 },
+    { type:'mqtt_connect_b', message0:'📡 MQTT连接 服务器: %1', args0:[{type:'field_input',name:'BROKER',text:'mqtt://broker.local'}], previousStatement:null, nextStatement:null, colour:60 },
+    { type:'serial_print_b', message0:'📠 串口打印 %1', args0:[{type:'input_value',name:'TEXT',check:['String','Number']}], previousStatement:null, nextStatement:null, colour:180 },
+];
+
+function registerBlocks(defs) {
+    defs.forEach(def => { Blockly.Blocks[def.type] = { init: function() { this.jsonInit(def); } }; });
+}
+registerBlocks(BLOCKS_A);
+registerBlocks(BLOCKS_B);
+
+// text_join 积木块定义（支持动态增减拼接项）
+Blockly.Blocks['text_join'] = {
+  init: function() {
+    this.itemCount_ = 2;
+    this.updateShape_();
+    this.setOutput(true, 'String');
+    this.setStyle('text_blocks');
+    this.setTooltip('将多个文本或数字拼接成一段文本');
+    this.setMutator(new Blockly.Mutator(['text_create_join_item']));
+  },
+  mutationToDom: function() { var c = Blockly.utils.xml.createElement('mutation'); c.setAttribute('items', this.itemCount_); return c; },
+  domToMutation: function(xml) { this.itemCount_ = parseInt(xml.getAttribute('items'), 10) || 2; this.updateShape_(); },
+  updateShape_: function() {
+    for (var i = 0; i < this.itemCount_; i++) {
+      if (!this.getInput('ADD' + i)) {
+        var inp = this.appendValueInput('ADD' + i).setCheck(['String','Number']);
+        if (i === 0) inp.appendField('创建文本');
+      }
+    }
+    for (var i = this.itemCount_; this.getInput('ADD' + i); i++) this.removeInput('ADD' + i);
+  },
+  decompose: function(workspace) {
+    var containerBlock = workspace.newBlock('text_create_join_container');
+    containerBlock.initSvg();
+    var connection = containerBlock.getInput('STACK').connection;
+    for (var i = 0; i < this.itemCount_; i++) {
+      var itemBlock = workspace.newBlock('text_create_join_item');
+      itemBlock.initSvg();
+      connection.connect(itemBlock.previousConnection);
+      connection = itemBlock.nextConnection;
+    }
+    return containerBlock;
+  },
+  compose: function(containerBlock) {
+    var itemBlock = containerBlock.getInputTargetBlock('STACK');
+    var connections = [];
+    while (itemBlock) {
+      connections.push(itemBlock.valueConnection_);
+      itemBlock = itemBlock.nextConnection && itemBlock.nextConnection.targetBlock();
+    }
+    this.itemCount_ = Math.max(2, connections.length);
+    this.updateShape_();
+    for (var i = 0; i < this.itemCount_; i++) {
+      if (connections[i]) this.getInput('ADD' + i).connection.connect(connections[i]);
+    }
+  },
+  saveConnections: function(containerBlock) {
+    var itemBlock = containerBlock.getInputTargetBlock('STACK');
+    var i = 0;
+    while (itemBlock) {
+      var input = this.getInput('ADD' + i);
+      itemBlock.valueConnection_ = input && input.connection.targetConnection;
+      i++;
+      itemBlock = itemBlock.nextConnection && itemBlock.nextConnection.targetBlock();
+    }
+  }
+};
+// mutator 辅助积木
+Blockly.Blocks['text_create_join_container'] = {
+  init: function() {
+    this.setStyle('text_blocks');
+    this.appendDummyInput().appendField('创建文本，内容');
+    this.appendStatementInput('STACK');
+    this.setTooltip('添加、删除或重新排列文本项');
+    this.contextMenu = false;
+  }
+};
+Blockly.Blocks['text_create_join_item'] = {
+  init: function() {
+    this.setStyle('text_blocks');
+    this.appendDummyInput().appendField('文本项');
+    this.setPreviousStatement(true);
+    this.setNextStatement(true);
+    this.setTooltip('一个文本拼接项');
+    this.contextMenu = false;
+  }
+};
+Blockly.Blocks['text'] = {
+  init: function() {
+    this.setStyle('text_blocks');
+    this.appendDummyInput().appendField(new Blockly.FieldTextInput('Hello'), 'TEXT');
+    this.setOutput(true, 'String');
+    this.setTooltip('输入一段文本');
+  }
+};
+Blockly.Blocks['text_equals'] = {
+  init: function() {
+    this.setStyle('text_blocks');
+    this.appendValueInput('A').setCheck('String');
+    this.appendValueInput('B').setCheck('String').appendField('=');
+    this.setOutput(true, 'Boolean');
+    this.setTooltip('比较两个文本是否相等');
+  }
+};
+
+Blockly.JavaScript['text'] = function(block) {
+  return [JSON.stringify(block.getFieldValue('TEXT') || ''), Blockly.JavaScript.ORDER_ATOMIC];
+};
+Blockly.JavaScript['text_equals'] = function(block) {
+  var a = Blockly.JavaScript.valueToCode(block, 'A', Blockly.JavaScript.ORDER_NONE) || "''";
+  var b = Blockly.JavaScript.valueToCode(block, 'B', Blockly.JavaScript.ORDER_NONE) || "''";
+  return [a + ' == ' + b, Blockly.JavaScript.ORDER_RELATIONAL];
+};
+
+// ---- 代码生成器 (板A) ----
+Blockly.JavaScript['on_temp_update'] = function(b) { return '// --- 温湿度更新事件 ---\n' + Blockly.JavaScript.statementToCode(b,'DO'); };
+Blockly.JavaScript['get_temperature'] = function(b) { return ['simAPI_A.getTemperature()', Blockly.JavaScript.ORDER_FUNCTION_CALL]; };
+Blockly.JavaScript['get_humidity'] = function(b) { return ['simAPI_A.getHumidity()', Blockly.JavaScript.ORDER_FUNCTION_CALL]; };
+Blockly.JavaScript['mqtt_publish'] = function(b) {
+    const topic = b.getFieldValue('TOPIC') || 'sensor/temperature';
+    const payload = Blockly.JavaScript.valueToCode(b, 'PAYLOAD', Blockly.JavaScript.ORDER_NONE) || "''";
+    return `simAPI_A.mqttPublish('${topic}', ${payload});\n`;
+};
+Blockly.JavaScript['lcd_print_a'] = function(b) { const t = Blockly.JavaScript.valueToCode(b,'TEXT',Blockly.JavaScript.ORDER_NONE)||"''"; return 'simAPI_A.lcdPrint('+t+');\n'; };
+Blockly.JavaScript['lcd_clear_a'] = function(b) { return 'simAPI_A.lcdClear();\n'; };
+Blockly.JavaScript['led_red_a'] = function(b) { return 'simAPI_A.ledRed('+(b.getFieldValue('STATE')==='ON')+');\n'; };
+Blockly.JavaScript['buzzer_ctrl_a'] = function(b) { return 'simAPI_A.buzzer('+(b.getFieldValue('STATE')==='ON')+');\n'; };
+Blockly.JavaScript['buzzer_beep_a'] = function(b) { return 'simAPI_A.buzzerBeep('+b.getFieldValue('DURATION')+');\n'; };
+Blockly.JavaScript['wait_sec_a'] = function(b) { return 'simAPI_A.wait('+b.getFieldValue('DURATION')+');\n'; };
+Blockly.JavaScript['on_program_start_a'] = function(b) { return '// === 板A初始化 ===\n' + Blockly.JavaScript.statementToCode(b,'DO'); };
+Blockly.JavaScript['wifi_connect_a'] = function(b) { return '// WiFi连接: '+b.getFieldValue('SSID')+'\n'; };
+Blockly.JavaScript['mqtt_connect_a'] = function(b) { return '// MQTT连接: '+b.getFieldValue('BROKER')+'\n'; };
+Blockly.JavaScript['forever_a'] = function(b) { return '// 每隔'+(b.getFieldValue('INTERVAL')||1)+'秒执行 (由主循环驱动)\n' + Blockly.JavaScript.statementToCode(b,'DO'); };
+Blockly.JavaScript['serial_print_a'] = function(b) { var t = Blockly.JavaScript.valueToCode(b,'TEXT',Blockly.JavaScript.ORDER_NONE)||"''"; return 'updateCodeOutput("[串口A] " + '+t+');\n'; };
+
+// ---- 代码生成器 (板B) ----
+Blockly.JavaScript['on_mqtt_message'] = function(b) { return '// --- MQTT消息事件 ---\n' + Blockly.JavaScript.statementToCode(b,'DO'); };
+Blockly.JavaScript['mqtt_topic'] = function(b) { return ['simAPI_B.getMqttTopic()', Blockly.JavaScript.ORDER_FUNCTION_CALL]; };
+Blockly.JavaScript['mqtt_payload'] = function(b) { return ['simAPI_B.getMqttPayload()', Blockly.JavaScript.ORDER_FUNCTION_CALL]; };
+Blockly.JavaScript['mqtt_subscribe_b'] = function(b) { return `simAPI_B.mqttSubscribe('${b.getFieldValue('TOPIC')||'sensor/temperature'}');\n`; };
+Blockly.JavaScript['lcd_print_b'] = function(b) { const t = Blockly.JavaScript.valueToCode(b,'TEXT',Blockly.JavaScript.ORDER_NONE)||"''"; return 'simAPI_B.lcdPrint('+t+');\n'; };
+Blockly.JavaScript['lcd_clear_b'] = function(b) { return 'simAPI_B.lcdClear();\n'; };
+Blockly.JavaScript['led_red_b'] = function(b) { return 'simAPI_B.ledRed('+(b.getFieldValue('STATE')==='ON')+');\n'; };
+Blockly.JavaScript['buzzer_ctrl_b'] = function(b) { return 'simAPI_B.buzzer('+(b.getFieldValue('STATE')==='ON')+');\n'; };
+Blockly.JavaScript['buzzer_beep_b'] = function(b) { return 'simAPI_B.buzzerBeep('+b.getFieldValue('DURATION')+');\n'; };
+Blockly.JavaScript['wait_sec_b'] = function(b) { return 'simAPI_B.wait('+b.getFieldValue('DURATION')+');\n'; };
+Blockly.JavaScript['on_program_start_b'] = function(b) { return '// === 板B初始化 ===\n' + Blockly.JavaScript.statementToCode(b,'DO'); };
+Blockly.JavaScript['wifi_connect_b'] = function(b) { return '// WiFi连接: '+b.getFieldValue('SSID')+'\n'; };
+Blockly.JavaScript['mqtt_connect_b'] = function(b) { return '// MQTT连接: '+b.getFieldValue('BROKER')+'\n'; };
+Blockly.JavaScript['serial_print_b'] = function(b) { var t = Blockly.JavaScript.valueToCode(b,'TEXT',Blockly.JavaScript.ORDER_NONE)||"''"; return 'updateCodeOutput("[串口B] " + '+t+');\n'; };
+
+// ---- 工具箱 ----
+const toolboxShared = `<xml xmlns="https://developers.google.com/blockly/xml">
+  <category name="📡 事件" colour="230"><block type="on_temp_update"></block><block type="on_mqtt_message"></block></category>
+  <category name="🌡 传感器" colour="160"><block type="get_temperature"></block><block type="get_humidity"></block></category>
+  <category name="🚀 初始化" colour="330"><block type="on_program_start_a"></block><block type="on_program_start_b"></block></category>
+	  <category name="📶 连接" colour="290"><block type="wifi_connect_a"></block><block type="mqtt_connect_a"></block><block type="wifi_connect_b"></block><block type="mqtt_connect_b"></block></category>
+	  <category name="📨 MQTT通信" colour="60"><block type="mqtt_publish"><value name="PAYLOAD"><shadow type="text"><field name="TEXT">消息</field></shadow></value></block><block type="mqtt_subscribe_b"></block><block type="mqtt_topic"></block><block type="mqtt_payload"></block></category>
+	  <category name="📠 串口" colour="180"><block type="serial_print_a"><value name="TEXT"><shadow type="text"><field name="TEXT">Hello</field></shadow></value></block><block type="serial_print_b"><value name="TEXT"><shadow type="text"><field name="TEXT">Hello</field></shadow></value></block></category>
+  <category name="🖥️ LCD显示" colour="200"><block type="lcd_print_a"><value name="TEXT"><shadow type="text"><field name="TEXT"></field></shadow></value></block><block type="lcd_clear_a"></block><block type="lcd_print_b"><value name="TEXT"><shadow type="text"><field name="TEXT"></field></shadow></value></block><block type="lcd_clear_b"></block></category>
+  <category name="💡 LED" colour="0"><block type="led_red_a"></block><block type="led_red_b"></block></category>
+  <category name="🔊 蜂鸣器" colour="40"><block type="buzzer_ctrl_a"></block><block type="buzzer_beep_a"></block><block type="buzzer_ctrl_b"></block><block type="buzzer_beep_b"></block></category>
+  <category name="⏱ 控制" colour="330"><block type="forever_a"></block><block type="wait_sec_a"></block><block type="wait_sec_b"></block></category>
+  <category name="📐 逻辑" colour="210"><block type="controls_if"></block><block type="logic_compare"></block><block type="logic_operation"></block><block type="logic_boolean"></block></category>
+  <category name="📝 文本" colour="160"><block type="text"></block><block type="text_equals"></block><block type="text_join"></block></category>
+  <category name="🔢 数学" colour="230"><block type="math_number"></block><block type="math_arithmetic"></block></category>
+</xml>`;
+
+// 保存/恢复工作区状态
+function saveWorkspaceState() {
+    if (!blocklyWorkspace) return;
+    var state = Blockly.serialization.workspaces.save(blocklyWorkspace);
+    if (currentTab === 'A') wsStateA = state; else wsStateB = state;
+}
+function restoreWorkspaceState() {
+    if (!blocklyWorkspace) return;
+    var state = currentTab === 'A' ? wsStateA : wsStateB;
+    blocklyWorkspace.clear();
+    if (state) {
+        Blockly.serialization.workspaces.load(state, blocklyWorkspace);
+    }
+}
+
+function initBlockly() {
+    blocklyWorkspace = Blockly.inject('blocklyWorkspacerea', {
+        toolbox: toolboxShared, scrollbars: true, trashcan: true,
+        zoom: { controls: true, wheel: true, startScale: 0.9, maxScale: 1.5, minScale: 0.5 },
+        grid: { spacing: 20, length: 3, colour: '#ccc', snap: true },
+        media: 'https://unpkg.com/blockly@9.3.2/media/',
+    });
+    // 加载板A示例 → 保存为wsStateA
+    loadDemoToWorkspace(loadDemoXmlA());
+    wsStateA = Blockly.serialization.workspaces.save(blocklyWorkspace);
+    blocklyWorkspace.clear();
+    // 加载板B示例 → 保存为wsStateB
+    loadDemoToWorkspace(loadDemoXmlB());
+    wsStateB = Blockly.serialization.workspaces.save(blocklyWorkspace);
+    // 恢复板A（默认显示）
+    blocklyWorkspace.clear();
+    Blockly.serialization.workspaces.load(wsStateA, blocklyWorkspace);
+}
+
+function loadDemoToWorkspace(xml) {
+    try {
+        var textToDom = (Blockly.utils && Blockly.utils.xml && Blockly.utils.xml.textToDom) || Blockly.Xml.textToDom;
+        var dom = textToDom(xml);
+        Blockly.Xml.domToWorkspace(dom, blocklyWorkspace);
+    } catch(e) {
+        console.error('loadDemoToWorkspace error:', e);
+    }
+}
+
+function loadDemoXmlA() {
+    return `
+<xml xmlns="https://developers.google.com/blockly/xml">
+  <block type="on_program_start_a" x="20" y="20">
+    <statement name="DO">
+      <block type="wifi_connect_a">
+        <field name="SSID">IoT-Network</field>
+        <field name="PASS">12345678</field>
+        <next>
+          <block type="mqtt_connect_a">
+            <field name="BROKER">mqtt://broker.local</field>
+          </block>
+        </next>
+      </block>
+    </statement>
+  </block>
+  <block type="on_temp_update" x="20" y="200">
+    <statement name="DO">
+      <block type="lcd_print_a">
+        <value name="TEXT">
+          <block type="get_temperature"></block>
+        </value>
+        <next>
+          <block type="forever_a">
+            <field name="INTERVAL">1</field>
+            <statement name="DO">
+              <block type="mqtt_publish">
+                <field name="TOPIC">sensor/temperature</field>
+                <value name="PAYLOAD">
+                  <block type="get_temperature"></block>
+                </value>
+                <next>
+                  <block type="controls_if">
+                    <mutation else="1"></mutation>
+                    <value name="IF0">
+                      <block type="logic_compare">
+                        <field name="OP">GT</field>
+                        <value name="A"><block type="get_temperature"></block></value>
+                        <value name="B"><block type="math_number"><field name="NUM">40</field></block></value>
+                      </block>
+                    </value>
+                    <statement name="DO0">
+                      <block type="lcd_print_a">
+                        <value name="TEXT"><shadow type="text"><field name="TEXT">温度超限! 40°C</field></shadow></value>
+                        <next>
+                          <block type="led_red_a"><field name="STATE">ON</field>
+                            <next>
+                              <block type="buzzer_beep_a"><field name="DURATION">2</field>
+                                <next>
+                                  <block type="led_red_a"><field name="STATE">OFF</field>
+                                    <next>
+                                      <block type="mqtt_publish">
+                                        <field name="TOPIC">alert/status</field>
+                                        <value name="PAYLOAD"><shadow type="text"><field name="TEXT">温度超限</field></shadow></value>
+                                      </block>
+                                    </next>
+                                  </block>
+                                </next>
+                              </block>
+                            </next>
+                          </block>
+                        </next>
+                      </block>
+                    </statement>
+                    <statement name="ELSE">
+                      <block type="mqtt_publish">
+                        <field name="TOPIC">alert/status</field>
+                        <value name="PAYLOAD"><shadow type="text"><field name="TEXT">正常</field></shadow></value>
+                      </block>
+                    </statement>
+                  </block>
+                </next>
+              </block>
+            </statement>
+          </block>
+        </next>
+      </block>
+    </statement>
+  </block>
+</xml>`;
+}
+
+function loadDemoXmlB() {
+    return `
+<xml xmlns="https://developers.google.com/blockly/xml">
+  <block type="on_program_start_b" x="20" y="20">
+    <statement name="DO">
+      <block type="wifi_connect_b">
+        <field name="SSID">IoT-Network</field>
+        <field name="PASS">12345678</field>
+        <next>
+          <block type="mqtt_connect_b">
+            <field name="BROKER">mqtt://broker.local</field>
+            <next>
+              <block type="mqtt_subscribe_b">
+                <field name="TOPIC">sensor/temperature</field>
+                <next>
+                  <block type="mqtt_subscribe_b">
+                    <field name="TOPIC">alert/status</field>
+                  </block>
+                </next>
+              </block>
+            </next>
+          </block>
+        </next>
+      </block>
+    </statement>
+  </block>
+  <block type="on_mqtt_message" x="20" y="250">
+    <statement name="DO">
+      <block type="controls_if">
+        <mutation else="0"></mutation>
+        <value name="IF0">
+          <block type="text_equals">
+            <value name="A"><block type="mqtt_topic"></block></value>
+            <value name="B"><shadow type="text"><field name="TEXT">sensor/temperature</field></shadow></value>
+          </block>
+        </value>
+        <statement name="DO0">
+          <block type="lcd_print_b">
+            <value name="TEXT"><block type="mqtt_payload"></block></value>
+          </block>
+        </statement>
+        <next>
+          <block type="controls_if">
+            <mutation else="0"></mutation>
+            <value name="IF0">
+              <block type="logic_operation">
+                <field name="OP">AND</field>
+                <value name="A">
+                  <block type="text_equals">
+                    <value name="A"><block type="mqtt_topic"></block></value>
+                    <value name="B"><shadow type="text"><field name="TEXT">alert/status</field></shadow></value>
+                  </block>
+                </value>
+                <value name="B">
+                  <block type="text_equals">
+                    <value name="A"><block type="mqtt_payload"></block></value>
+                    <value name="B"><shadow type="text"><field name="TEXT">温度超限</field></shadow></value>
+                  </block>
+                </value>
+              </block>
+            </value>
+            <statement name="DO0">
+              <block type="lcd_print_b">
+                <value name="TEXT"><shadow type="text"><field name="TEXT">远程预警! 温度超40°C</field></shadow></value>
+                <next>
+                  <block type="led_red_b"><field name="STATE">ON</field>
+                    <next>
+                      <block type="buzzer_beep_b"><field name="DURATION">2</field>
+                        <next>
+                          <block type="led_red_b"><field name="STATE">OFF</field></block>
+                        </next>
+                      </block>
+                    </next>
+                  </block>
+                </next>
+              </block>
+            </statement>
+          </block>
+        </next>
+      </block>
+    </statement>
+  </block>
+</xml>`;
+}
+
+// ==================== 运行程序 ====================
+async function runBlocklyProgram() {
+    const btnRun = document.getElementById('btnRun');
+    if (btnRun.classList.contains('running')) return;
+
+    const bw = currentTab === 'A' ? blocklyWorkspace : blocklyWorkspace;
+    const code = Blockly.JavaScript.workspaceToCode(bw);
+    const codeOutput = document.getElementById('codeOutput');
+    codeOutput.innerHTML = '<span class="label">// 生成的 JavaScript 代码 (板' + currentTab + ')</span>' + (code || '// (无代码)');
+
+    if (!code.trim()) { codeOutput.innerHTML += '\n⚠ 请先在右侧拼接积木程序！'; return; }
+
+    btnRun.classList.add('running');
+    btnRun.textContent = '⏳ 运行中...';
+    try {
+        const wrappedCode = '(async function() {\n' + code + '\n})()';
+        await eval(wrappedCode);
+        updateCodeOutput('✅ 程序执行完毕');
+    } catch (err) {
+        updateCodeOutput('❌ 运行错误: ' + err.message);
+    }
+    btnRun.classList.remove('running');
+    btnRun.textContent = '▶ 运行程序';
+}
+
+// ==================== 从DHT22滑块同步数值 ====================
+function syncFromDhtSliders() {
+    const dhtComp = state.A.components.find(c => c.type === 'dht22');
+    if (dhtComp) {
+        const ts = document.getElementById('dhtTempSlider_' + dhtComp.id);
+        const hs = document.getElementById('dhtHumSlider_' + dhtComp.id);
+        if (ts) temperature = parseInt(ts.value);
+        if (hs) humidity = parseInt(hs.value);
+    }
+}
+
+// ==================== 运行程序(全流程) ====================
+async function runFullSimulation() {
+    if (isRunning) return;
+
+    // 确保两个板的积木状态都已保存
+    if (blocklyWorkspace) {
+        saveWorkspaceState(); // 保存当前板
+        var curRun = Blockly.serialization.workspaces.save(blocklyWorkspace);
+        // 只为缺失的板加载demo（不覆盖学生已编辑的板）
+        var missingA = !wsStateA, missingB = !wsStateB;
+        if (missingA) {
+            blocklyWorkspace.clear(); loadDemoToWorkspace(loadDemoXmlA());
+            wsStateA = Blockly.serialization.workspaces.save(blocklyWorkspace);
+        }
+        if (missingB) {
+            blocklyWorkspace.clear(); loadDemoToWorkspace(loadDemoXmlB());
+            wsStateB = Blockly.serialization.workspaces.save(blocklyWorkspace);
+        }
+        // 恢复学生当前工作区（saveWorkspaceState已保存，这里再次确认）
+        if (missingA || missingB) {
+            Blockly.serialization.workspaces.load(curRun, blocklyWorkspace);
+        }
+    }
+
+    // 初始化音频上下文（浏览器要求用户交互后才能播放声音）
+    if (!alarmAudioCtx) {
+        alarmAudioCtx = new (window.AudioContext || window.webkitAudioContext)();
+    }
+    if (alarmAudioCtx.state === 'suspended') {
+        alarmAudioCtx.resume();
+    }
+
+    try { syncFromDhtSliders(); } catch(e) {}
+    try { updateCodeOutput('🌡 数据更新: 温度=' + temperature + '°C 湿度=' + humidity + '% 阈值=' + threshold); } catch(e) {}
+
+    const dhtComp = state.A.components.find(c => c.type === 'dht22');
+    if (dhtComp) {
+        dhtComp.el.style.boxShadow = '0 0 30px rgba(230,126,34,0.7)';
+        setTimeout(() => { dhtComp.el.style.boxShadow = '0 3px 12px rgba(0,0,0,0.12)'; }, 500);
+    }
+
+    const btnRun = document.getElementById('btnRun');
+    const btnStop = document.getElementById('btnStop');
+    isRunning = true;
+    btnRun.classList.add('running');
+    btnRun.textContent = '⏳ 运行中...';
+    btnStop.style.display = '';
+    const prev = currentTab;
+
+    while (isRunning) {
+        try { syncFromDhtSliders(); } catch(e) {}
+        resetSim();
+
+        // LED + 蜂鸣器报警
+        var testLeds = document.querySelectorAll('.comp-led-r');
+        updateCodeOutput('[LED测试] 找到LED: ' + testLeds.length + '个, 温度=' + temperature + ' 阈值=' + threshold);
+        if (temperature > threshold) {
+            for (var ti = 0; ti < testLeds.length; ti++) {
+                testLeds[ti].style.boxShadow = '0 0 40px 10px red';
+                testLeds[ti].style.backgroundColor = '#ffcccc';
+                testLeds[ti].style.border = '4px solid red';
+                var tv = testLeds[ti].querySelector('.comp-visual');
+                if (tv) { tv.textContent = '💡'; tv.style.fontSize = '3.5rem'; }
+            }
+            // 蜂鸣器报警声
+            playAlarmBeep();
+        } else {
+            for (var tj = 0; tj < testLeds.length; tj++) {
+                testLeds[tj].style.boxShadow = '';
+                testLeds[tj].style.backgroundColor = '';
+                testLeds[tj].style.border = '';
+                var tv2 = testLeds[tj].querySelector('.comp-visual');
+                if (tv2) { tv2.textContent = '🔴'; tv2.style.fontSize = ''; }
+            }
+        }
+
+        // 1. 板A直接发布MQTT消息
+        try {
+            updateCodeOutput('[MQTT] topics: ' + (mqttBroker.topics && mqttBroker.topics['sensor/temperature'] ? 'OK' : 'NULL!'));
+            updateCodeOutput('[MQTT] 温度=' + temperature + ' 阈值=' + threshold);
+            var before = mqttBroker.messageLog.length;
+            mqttBroker.publish('sensor/temperature', temperature);
+            mqttBroker.publish('sensor/humidity', humidity);
+            mqttBroker.publish('alert/status', temperature > threshold ? '温度超限' : '正常');
+            updateCodeOutput('[板A] 发布OK: ' + (mqttBroker.messageLog.length - before) + '条, 温度=' + temperature);
+        } catch(e) { updateCodeOutput('[板A] 发布异常: ' + e.message); }
+
+        // 2. MQTT消息 → 板B执行
+        const pendingMsgs = mqttBroker.getPendingMessages();
+        updateCodeOutput('[调试] 待处理消息数: ' + pendingMsgs.length);
+        if (pendingMsgs.length > 0) {
+            // 直接驱动板A和板B的LED — 用内联样式确保生效
+            for (const msg of pendingMsgs) {
+                // 查找整个文档中所有LED元件
+                var allLeds = document.querySelectorAll('.comp-led-r');
+                if (msg.topic === 'alert/status' && String(msg.payload) === '温度超限') {
+                    updateCodeOutput('[LED] 找到LED数量: ' + allLeds.length + ', 点亮中...');
+                    for (var i = 0; i < allLeds.length; i++) {
+                        allLeds[i].style.boxShadow = '0 0 30px 5px #ff0000';
+                        allLeds[i].style.backgroundColor = '#ffeeee';
+                        var vis = allLeds[i].querySelector('.comp-visual');
+                        if (vis) { vis.textContent = '💡'; vis.style.color = '#ff0000'; vis.style.fontSize = '3rem'; }
+                    }
+                } else if (msg.topic === 'alert/status' && String(msg.payload) === '正常') {
+                    for (var j = 0; j < allLeds.length; j++) {
+                        allLeds[j].style.boxShadow = '';
+                        allLeds[j].style.backgroundColor = '';
+                        var vis2 = allLeds[j].querySelector('.comp-visual');
+                        if (vis2) { vis2.textContent = '🔴'; vis2.style.color = ''; vis2.style.fontSize = ''; }
+                    }
+                }
+            }
+            // 同时执行板B积木代码（LCD显示等）
+            if (blocklyWorkspace && wsStateB) {
+                try {
+                    var curStateB = Blockly.serialization.workspaces.save(blocklyWorkspace);
+                    Blockly.serialization.workspaces.load(wsStateB, blocklyWorkspace);
+                    const codeB = Blockly.JavaScript.workspaceToCode(blocklyWorkspace);
+                    if (codeB.trim()) {
+                        for (const msg of pendingMsgs) {
+                            mqttContext = { topic: msg.topic, payload: String(msg.payload) };
+                            mqttBroker.addLogEntry({ topic: msg.topic, payload: msg.payload, time: new Date().toLocaleTimeString(), dir: 'sub' });
+                            updateCodeOutput('[板B] 收到 ' + msg.topic + ': ' + msg.payload);
+                            await eval('(async function() {\n' + codeB + '\n})()');
+                        }
+                    }
+                    Blockly.serialization.workspaces.load(curStateB, blocklyWorkspace);
+                } catch(e) { updateCodeOutput('[板B] 执行错误: '+e.message); }
+            }
+        }
+
+        // 3. 板A积木执行 (forever_a由主循环1秒间隔驱动)
+        if (blocklyWorkspace && wsStateA) {
+            try {
+                var curState = Blockly.serialization.workspaces.save(blocklyWorkspace);
+                Blockly.serialization.workspaces.load(wsStateA, blocklyWorkspace);
+                const codeA = Blockly.JavaScript.workspaceToCode(blocklyWorkspace);
+                if (codeA.trim()) {
+                    await eval('(async function() {\n' + codeA + '\n})()');
+                }
+                Blockly.serialization.workspaces.load(curState, blocklyWorkspace);
+            } catch(e) { updateCodeOutput('[板A] 积木执行错误: '+e.message); }
+        }
+
+        const badge = document.getElementById('simStatus');
+        if (simA.buzzer || simB.buzzer) {
+            badge.textContent = '⚠ 远程报警'; badge.className = 'status-badge status-err'; badge.style.display = 'inline';
+        } else if (temperature > threshold) {
+            badge.textContent = '⚠ 温度超限'; badge.className = 'status-badge status-err'; badge.style.display = 'inline';
+        } else {
+            badge.textContent = '✅ 正常'; badge.className = 'status-badge status-ok'; badge.style.display = 'inline';
+        }
+
+        updateCodeOutput('--- 新一轮循环 ---');
+        await new Promise(r => setTimeout(r, 1000));
+    }
+
+    switchTab(prev);
+    btnRun.classList.remove('running');
+    btnRun.textContent = '▶ 运行程序';
+    btnStop.style.display = 'none';
+}
+
+function stopProgram() {
+    isRunning = false;
+    const btnRun = document.getElementById('btnRun');
+    btnRun.classList.remove('running');
+    btnRun.textContent = '▶ 运行程序';
+    document.getElementById('btnStop').style.display = 'none';
+    updateCodeOutput('⏹ 程序已停止');
+}
+
+// ==================== 自动批改 ====================
+const WIRE_GROUPS_A = [
+    { name:'DHT22→ESP32-A', wires:['dht22:dht_sig→esp32:esp32_gpio5','dht22:dht_vcc→esp32:esp32_3v3','dht22:dht_gnd→esp32:esp32_gnd'], score:8 },
+    { name:'LCD→ESP32-A',   wires:['lcd:lcd_sda→esp32:esp32_gpio13','lcd:lcd_scl→esp32:esp32_gpio14','lcd:lcd_vcc→esp32:esp32_3v3','lcd:lcd_gnd→esp32:esp32_gnd'], score:8 },
+    { name:'LED→ESP32-A',   wires:['led-r:ledr_sig→esp32:esp32_gpio27','led-r:ledr_gnd→esp32:esp32_gnd'], score:4 },
+    { name:'蜂鸣器→ESP32-A',wires:['buzzer:buzzer_sig→esp32:esp32_gpio26','buzzer:buzzer_gnd→esp32:esp32_gnd'], score:4 },
+];
+const WIRE_GROUPS_B = [
+    { name:'LCD→ESP32-B',   wires:['lcd:lcd_sda→esp32b:esp32b_gpio13','lcd:lcd_scl→esp32b:esp32b_gpio14','lcd:lcd_vcc→esp32b:esp32b_3v3','lcd:lcd_gnd→esp32b:esp32b_gnd'], score:6 },
+    { name:'LED→ESP32-B',   wires:['led-r:ledr_sig→esp32b:esp32b_gpio27','led-r:ledr_gnd→esp32b:esp32b_gnd'], score:4 },
+    { name:'蜂鸣器→ESP32-B',wires:['buzzer:buzzer_sig→esp32b:esp32b_gpio26','buzzer:buzzer_gnd→esp32b:esp32b_gnd'], score:4 },
+];
+const EXPECTED_A = ['esp32','dht22','lcd','buzzer','led-r'];
+const EXPECTED_B = ['esp32b','lcd','buzzer','led-r'];
+
+function makeWireKey(fc, fp, tc, tp) { return fc.type+':'+fp+'→'+tc.type+':'+tp; }
+
+function gradeCircuitForTab(tab, expectedComps, wireGroups, compDefs, compPtsEach, maxScore) {
+    const s = state[tab];
+    const details = []; let score = 0;
+    const compTypes = new Set(s.components.map(c=>c.type));
+    details.push({ group:'📦 元器件放置 ('+(expectedComps.length*compPtsEach)+'分)', items:[] });
+    expectedComps.forEach(type => {
+        const def = compDefs[type];
+        if (compTypes.has(type)) { details[0].items.push({ text:'✅ '+def.name+' — 已放置', ok:true, pts:compPtsEach }); score += compPtsEach; }
+        else { details[0].items.push({ text:'❌ '+def.name+' — 未放置', ok:false, pts:0 }); }
+    });
+    details.push({ group:'🔗 引脚连线 ('+(maxScore-expectedComps.length*compPtsEach)+'分)', items:[] });
+    const studentWires = new Set();
+    s.wires.forEach(w => {
+        const fc=s.components.find(c=>c.id===w.fromCompId), tc=s.components.find(c=>c.id===w.toCompId);
+        if(fc&&tc){ studentWires.add(makeWireKey(fc,w.fromPinId,tc,w.toPinId)); studentWires.add(makeWireKey(tc,w.toPinId,fc,w.fromPinId)); }
+    });
+    wireGroups.forEach(group => {
+        const total=group.wires.length, matched=group.wires.filter(w=>studentWires.has(w)).length;
+        const gs=matched===total?group.score:(matched===0?0:Math.floor(group.score*matched/total));
+        score+=gs;
+        if(matched===total) details[1].items.push({ text:'✅ '+group.name+' — 全部正确 (+'+gs+'分)', ok:true, pts:gs });
+        else if(matched===0) details[1].items.push({ text:'❌ '+group.name+' — 未连接 (扣'+group.score+'分)', ok:false, pts:0 });
+        else { const missing=total-matched; details[1].items.push({ text:'⚠ '+group.name+' — '+matched+'/'+total+' 正确 (+'+gs+'分)', ok:false, pts:gs }); }
+    });
+    return { score, maxScore, details };
+}
+
+function findBlockByType(block, type) {
+    if(!block) return []; const r=[]; if(block.type===type) r.push(block);
+    if(block.inputs) Object.values(block.inputs).forEach(i=>{ if(i.block) r.push(...findBlockByType(i.block,type)); });
+    if(block.next&&block.next.block) r.push(...findBlockByType(block.next.block,type));
+    return r;
+}
+function getNextBlocks(block) { const r=[]; if(block.next&&block.next.block){ let c=block.next.block; while(c){ r.push(c); c=c.next&&c.next.block?c.next.block:null; } } return r; }
+function getInputBlock(block, name) { return block.inputs&&block.inputs[name]&&block.inputs[name].block?block.inputs[name].block:null; }
+function checkField(block, name, expected) { return block.fields&&block.fields[name]!=null&&block.fields[name]==expected; }
+function getBlocks(bw) { const s=Blockly.serialization.workspaces.save(bw); const blks=s.blocks?.blocks||s.workspaceState?.blocks?.blocks||[]; const all=[]; function c(l){ for(const b of l){ all.push(b); if(b.blocks) c(b.blocks); } } c(blks); return all; }
+
+function getBlocksFromState(state) {
+    if (!state) return [];
+    var blks = (state.blocks && state.blocks.blocks) || (state.workspaceState && state.workspaceState.blocks && state.workspaceState.blocks.blocks) || [];
+    var all = [];
+    function collect(block) {
+        if (!block) return;
+        all.push(block);
+        // 递归处理 inputs 中的嵌套块
+        if (block.inputs) {
+            Object.values(block.inputs).forEach(function(input) {
+                if (input.block) collect(input.block);
+                if (input.shadow) collect(input.shadow);
+            });
+        }
+        // 递归处理 next 链
+        if (block.next && block.next.block) collect(block.next.block);
+    }
+    for (var i = 0; i < blks.length; i++) { collect(blks[i]); }
+    return all;
+}
+
+function gradeBlocklyA() {
+    const details=[]; let score=0; const max=30;
+    if(!wsStateA){ details.push({ group:'🧩 板A积木 (30分)', items:[{ text:'❌ 未加载板A积木', ok:false, pts:0 }] }); return { score:0, max, details }; }
+    const all=getBlocksFromState(wsStateA); details.push({ group:'🧩 板A积木 (30分)', items:[] }); const d=details[0].items;
+    // 事件积木
+    const evt=all.filter(b=>b.type==='on_temp_update');
+    if(evt.length===0){ d.push({ text:'❌ 缺少「温度更新」事件 (扣5分)', ok:false, pts:0 }); return { score, max, details }; }
+    d.push({ text:'✅ 存在「温度更新」事件', ok:true, pts:5 }); score+=5;
+    // LCD显示 (递归搜索全部)
+    if(all.some(b=>b.type==='lcd_print_a')){ d.push({ text:'✅ LCD显示温度数据', ok:true, pts:5 }); score+=5; }
+    else { d.push({ text:'❌ 缺少LCD显示 (扣5分)', ok:false, pts:0 }); }
+    // MQTT发布温度
+    const pubTemp=all.filter(b=>b.type==='mqtt_publish'&&b.fields&&b.fields.TOPIC==='sensor/temperature');
+    if(pubTemp.length>0){ d.push({ text:'✅ MQTT发布温度数据', ok:true, pts:5 }); score+=5; }
+    else { d.push({ text:'❌ 缺少MQTT发布温度 (扣5分)', ok:false, pts:0 }); }
+    // 温度判断
+    const ifBlock=all.find(b=>b.type==='controls_if');
+    if(ifBlock){ d.push({ text:'✅ 存在温度判断积木', ok:true, pts:5 }); score+=5; }
+    else { d.push({ text:'❌ 缺少温度判断积木 (扣5分)', ok:false, pts:0 }); return { score, max, details }; }
+    // 报警动作 (LED/蜂鸣器)
+    if(all.some(b=>b.type==='led_red_a'||b.type==='buzzer_beep_a')){ d.push({ text:'✅ 超限分支有LED/蜂鸣器报警', ok:true, pts:5 }); score+=5; }
+    else { d.push({ text:'❌ 超限分支缺少报警动作 (扣5分)', ok:false, pts:0 }); }
+    // MQTT发布报警
+    const alertPub=all.filter(b=>b.type==='mqtt_publish'&&b.fields&&b.fields.TOPIC==='alert/status');
+    if(alertPub.length>=2){ d.push({ text:'✅ MQTT发布报警状态(超限+正常)', ok:true, pts:5 }); score+=5; }
+    else if(alertPub.length===1){ d.push({ text:'⚠ MQTT发布报警仅一处 (扣2分)', ok:false, pts:3 }); score+=3; }
+    else { d.push({ text:'❌ 缺少MQTT发布报警状态 (扣5分)', ok:false, pts:0 }); }
+    return { score, max, details };
+}
+
+function gradeBlocklyB() {
+    const details=[]; let score=0; const max=20;
+    if(!wsStateB){ details.push({ group:'🧩 板B积木 (20分)', items:[{ text:'❌ 未加载板B积木', ok:false, pts:0 }] }); return { score:0, max, details }; }
+    const all=getBlocksFromState(wsStateB); details.push({ group:'🧩 板B积木 (20分)', items:[] }); const d=details[0].items;
+    // MQTT订阅
+    const subs=all.filter(b=>b.type==='mqtt_subscribe_b');
+    if(subs.length>=2){ d.push({ text:'✅ MQTT订阅温度及报警主题', ok:true, pts:4 }); score+=4; }
+    else if(subs.length===1){ d.push({ text:'⚠ 仅订阅了一个MQTT主题 (扣2分)', ok:false, pts:2 }); score+=2; }
+    else { d.push({ text:'❌ 缺少MQTT订阅积木 (扣4分)', ok:false, pts:0 }); }
+    // 消息事件
+    const evt=all.filter(b=>b.type==='on_mqtt_message');
+    if(evt.length===0){ d.push({ text:'❌ 缺少「收到MQTT消息」事件 (扣4分)', ok:false, pts:0 }); return { score, max, details }; }
+    d.push({ text:'✅ 存在「收到MQTT消息」事件', ok:true, pts:4 }); score+=4;
+    // 消息判断
+    const ifBlocks=all.filter(b=>b.type==='controls_if');
+    if(ifBlocks.length>=2){ d.push({ text:'✅ 存在MQTT消息判断(温度+报警)', ok:true, pts:4 }); score+=4; }
+    else if(ifBlocks.length>=1){ d.push({ text:'⚠ 消息判断可能不完整 (扣2分)', ok:false, pts:2 }); score+=2; }
+    else { d.push({ text:'❌ 缺少消息判断积木 (扣4分)', ok:false, pts:0 }); }
+    // LCD显示
+    if(all.some(b=>b.type==='lcd_print_b')){ d.push({ text:'✅ LCD显示接收数据', ok:true, pts:3 }); score+=3; }
+    else { d.push({ text:'❌ 缺少LCD显示 (扣3分)', ok:false, pts:0 }); }
+    // 报警动作
+    if(all.some(b=>b.type==='led_red_b'||b.type==='buzzer_beep_b')){ d.push({ text:'✅ 存在报警动作(LED/蜂鸣器)', ok:true, pts:5 }); score+=5; }
+    else { d.push({ text:'❌ 缺少报警动作 (扣5分)', ok:false, pts:0 }); }
+    return { score, max, details };
+}
+
+function submitForGrading() {
+    // 保存当前工作区到对应板的state
+    if (blocklyWorkspace) {
+        var curSave = Blockly.serialization.workspaces.save(blocklyWorkspace);
+        if (currentTab === 'A') wsStateA = curSave; else wsStateB = curSave;
+    }
+    // 确保另一个板的state也存在（若为空则用demo初始化）
+    if (!wsStateA && blocklyWorkspace) {
+        var curBak = Blockly.serialization.workspaces.save(blocklyWorkspace);
+        blocklyWorkspace.clear(); loadDemoToWorkspace(loadDemoXmlA());
+        wsStateA = Blockly.serialization.workspaces.save(blocklyWorkspace);
+        Blockly.serialization.workspaces.load(curBak, blocklyWorkspace);
+        if (currentTab === 'B') wsStateB = curBak;
+    }
+    if (!wsStateB && blocklyWorkspace) {
+        var curBak2 = Blockly.serialization.workspaces.save(blocklyWorkspace);
+        blocklyWorkspace.clear(); loadDemoToWorkspace(loadDemoXmlB());
+        wsStateB = Blockly.serialization.workspaces.save(blocklyWorkspace);
+        Blockly.serialization.workspaces.load(curBak2, blocklyWorkspace);
+        if (currentTab === 'A') wsStateA = curBak2;
+    }
+    const cA=gradeCircuitForTab('A',EXPECTED_A,WIRE_GROUPS_A,COMP_DEFS_A,3,30);
+    const cB=gradeCircuitForTab('B',EXPECTED_B,WIRE_GROUPS_B,COMP_DEFS_B,2,20);
+    cA.score = Math.min(cA.score, 30); cB.score = Math.min(cB.score, 20);
+    const bA=gradeBlocklyA(); const bB=gradeBlocklyB();
+    const total=cA.score+cB.score+bA.score+bB.score;
+    const maxT=100;
+    let cls='great'; if(total<60) cls='fail'; else if(total<80) cls='good';
+    saveExpScore(6, total);
+    let html=`<h3>📋 实验六批改报告</h3><div class="grade-total ${cls}">${total}/${maxT}</div>`;
+    html+=`<div style="text-align:center;font-size:0.8rem;color:#777;">板A电路${cA.score}/30 + 板B电路${cB.score}/20 + 板A积木${bA.score}/30 + 板B积木${bB.score}/20</div>`;
+    [{ title:'🔵 板A电路', res:cA },{ title:'🟢 板B电路', res:cB },{ title:'🔵 板A积木', res:bA },{ title:'🟢 板B积木', res:bB }].forEach(sec=>{
+        html+=`<div class="grade-section"><h4>${sec.title}</h4>`;
+        sec.res.details.forEach(g=>{ g.items.forEach(it=>{ html+=`<div class="detail-item ${it.ok?'pass':'fail'}">${it.text}</div>`; }); });
+        html+=`</div>`;
+    });
+    html+=`<button class="btn-close-grade" onclick="hideGradingResult()">关闭</button>`;
+    document.getElementById('gradeDialog').innerHTML=html;
+    document.getElementById('gradeOverlay').classList.add('show');
+}
+
+function saveExpScore(expNum, score) {
+    const userId = localStorage.getItem('iot_user');
+    if (!userId) return;
+    const students = JSON.parse(localStorage.getItem('iot_students') || '[]');
+    const idx = students.findIndex(s => s.id === userId);
+    if (idx !== -1) {
+        if (!students[idx].scores) students[idx].scores = {};
+        students[idx].scores[expNum] = score;
+        localStorage.setItem('iot_students', JSON.stringify(students));
+    }
+}
+
+function hideGradingResult() { document.getElementById('gradeOverlay').classList.remove('show'); }
+document.addEventListener('click', function(e) { if(e.target.id==='gradeOverlay') hideGradingResult(); });
+
+
+// ==================== 代码输出区拖拽调整高度 ====================
+(function initVResizeHandle() {
+    var handle = document.getElementById('vResizeHandle');
+    var wrap = document.getElementById('codeOutputWrap');
+    if (!handle || !wrap) return;
+    var dragging = false, startY, startHeight;
+    wrap.style.height = '170px';
+    handle.addEventListener('mousedown', function(e) {
+        e.preventDefault(); dragging = true;
+        startY = e.clientY; startHeight = wrap.offsetHeight;
+        handle.classList.add('active');
+        document.body.style.cursor = 'row-resize'; document.body.style.userSelect = 'none';
+    });
+    document.addEventListener('mousemove', function(e) {
+        if (!dragging) return;
+        var h = Math.max(40, Math.min(500, startHeight + startY - e.clientY));
+        wrap.style.height = h + 'px';
+        if (typeof blocklyWorkspace !== 'undefined' && blocklyWorkspace) Blockly.svgResize(blocklyWorkspace);
+    });
+    document.addEventListener('mouseup', function() {
+        if (!dragging) return; dragging = false;
+        handle.classList.remove('active');
+        document.body.style.cursor = ''; document.body.style.userSelect = '';
+        if (typeof blocklyWorkspace !== 'undefined' && blocklyWorkspace) Blockly.svgResize(blocklyWorkspace);
+    });
+})();
+
+// ==================== 初始化 ====================
+function init() {
+    mqttBroker.init();
+    presetCircuitForTab('A');
+    switchTab('B');
+    presetCircuitForTab('B');
+    switchTab('A');
+    initBlockly();
+    resetSim();
+    document.getElementById('btnRun').addEventListener('click', runFullSimulation);
+    setTimeout(() => { workspacePanX = -50; workspacePanY = -150; applyWorkspaceTransform(); }, 500);
+}
+
+// ==================== 积木面板拖拽调整大小（水平） ====================
+(function initHResize() {
+    var panel = document.getElementById('codePanel');
+    var handle = document.getElementById('resizeHandle');
+    if (!handle || !panel) return;
+    var startX, startWidth;
+    handle.addEventListener('mousedown', function(e) {
+        e.preventDefault();
+        startX = e.clientX; startWidth = panel.offsetWidth;
+        document.body.style.cursor = 'ew-resize'; document.body.style.userSelect = 'none';
+        function mv(ev) {
+            var maxW = Math.floor(window.innerWidth * 0.8);
+            var w = Math.min(maxW, Math.max(280, startWidth + startX - ev.clientX));
+            panel.style.width = w + 'px'; panel.style.flexShrink = '0';
+            if (blocklyWorkspace) Blockly.svgResize(blocklyWorkspace);
+            if (blocklyWorkspace) Blockly.svgResize(blocklyWorkspace);
+        }
+        function up() {
+            document.body.style.cursor = ''; document.body.style.userSelect = '';
+            document.removeEventListener('mousemove', mv); document.removeEventListener('mouseup', up);
+        }
+        document.addEventListener('mousemove', mv); document.addEventListener('mouseup', up);
+    });
+})();
+
+window.addEventListener('resize', () => {
+    if (blocklyWorkspace) Blockly.svgResize(blocklyWorkspace);
+    if (blocklyWorkspace) Blockly.svgResize(blocklyWorkspace);
+});
+
+init();
+</script>
+<script src="iot-chatbot.js"></script>
+</body>
+</html>

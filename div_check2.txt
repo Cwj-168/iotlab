@@ -1,0 +1,12 @@
+Traceback (most recent call last):
+  File "<string>", line 14, in <module>
+    print(f'{i+1}: depth=1 (main-area level) {line.rstrip()[:120]}')
+    ~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+UnicodeEncodeError: 'gbk' codec can't encode character '\U0001f5d1' in position 110: illegal multibyte sequence
+307: depth=1 (main-area level)     </div>
+315: depth=1 (main-area level)     </div>
+347: depth=1 (main-area level)     </div>
+364: depth=1 (main-area level)     </div>
+382: depth=1 (main-area level) </div>
+385: depth=1 (main-area level) <div class="grade-overlay" id="gradeOverlay"><div class="grade-dialog" id="gradeDialog"></div></div>
+397: depth=1 (main-area level) </div>

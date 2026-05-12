@@ -1,0 +1,393 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>教学智能仿真系统 · 教师后台</title>
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.min.js"></script>
+<style>
+*{margin:0;padding:0;box-sizing:border-box}
+body{font-family:'PingFang SC','Microsoft YaHei',sans-serif;background:#f0f3f7;min-height:100vh;display:flex;flex-direction:column}
+
+/* 教师登录遮罩 */
+.login-overlay{position:fixed;top:0;left:0;width:100%;height:100%;background:rgba(0,0,0,.7);z-index:2000;display:flex;justify-content:center;align-items:center}
+.login-overlay.hidden{display:none}
+.login-box{background:#fff;border-radius:20px;padding:40px 36px;width:400px;text-align:center;box-shadow:0 20px 60px rgba(0,0,0,.4)}
+.login-box .login-icon{font-size:3rem;margin-bottom:10px}
+.login-box h2{color:#2c3e50;margin-bottom:4px;font-size:1.2rem}
+.login-box .sub{color:#888;font-size:.76rem;margin-bottom:18px}
+.login-box input{width:100%;padding:12px;margin-bottom:12px;border-radius:8px;border:1.5px solid #ddd;font-size:.9rem;outline:none}
+.login-box input:focus{border-color:#e67e22;box-shadow:0 0 0 3px rgba(230,126,34,.1)}
+.login-box .btn-login{width:100%;padding:12px;border-radius:8px;border:none;background:linear-gradient(135deg,#e67e22,#f39c12);color:#fff;font-size:1rem;font-weight:700;cursor:pointer}
+.login-box .btn-login:hover{box-shadow:0 4px 15px rgba(230,126,34,.4)}
+.login-box .hint{color:#aaa;font-size:.68rem;margin-top:10px}
+
+.header{background:linear-gradient(135deg,#1a3a4a,#2c3e50);color:#fff;padding:14px 24px;display:flex;align-items:center;gap:14px}
+.header h1{font-size:1.15rem;letter-spacing:1px}
+.header .sep{flex:1}
+.header .tab-btn{padding:8px 20px;border-radius:6px;border:none;cursor:pointer;font-size:.82rem;font-weight:600;background:rgba(255,255,255,.1);color:#ddd;transition:.2s}
+.header .tab-btn.active{background:rgba(255,255,255,.2);color:#fff}
+.header a{color:#ddd;text-decoration:none;font-size:.78rem;padding:6px 14px;border-radius:6px;background:rgba(255,255,255,.1)}
+.header a:hover{background:rgba(255,255,255,.2)}
+
+.layout{display:flex;flex:1;overflow:hidden}
+.sidebar{width:220px;background:#fff;border-right:1px solid #e0e5ea;padding:16px 12px;overflow-y:auto;flex-shrink:0}
+.sidebar h3{font-size:.82rem;color:#2c3e50;margin-bottom:10px;padding-bottom:6px;border-bottom:2px solid #3498db}
+.sidebar .filter-group{margin-bottom:14px}
+.sidebar label{font-size:.7rem;color:#888;display:block;margin-bottom:4px}
+.sidebar select,.sidebar input{width:100%;padding:7px 10px;border-radius:6px;border:1.5px solid #ddd;font-size:.78rem;outline:none}
+.sidebar select:focus,.sidebar input:focus{border-color:#3498db}
+.sidebar .btn-filter{width:100%;padding:8px;border-radius:6px;border:none;background:#3498db;color:#fff;font-weight:700;cursor:pointer;font-size:.8rem;margin-top:6px}
+.sidebar .btn-filter:hover{background:#2980b9}
+
+.main{flex:1;overflow-y:auto;padding:20px 24px}
+.cards{display:grid;grid-template-columns:repeat(4,1fr);gap:16px;margin-bottom:20px}
+.card{background:#fff;border-radius:12px;padding:18px 20px;box-shadow:0 2px 8px rgba(0,0,0,.06)}
+.card .card-label{font-size:.7rem;color:#888;margin-bottom:4px}
+.card .card-value{font-size:1.8rem;font-weight:900;color:#2c3e50}
+.card .card-sub{font-size:.68rem;color:#aaa;margin-top:2px}
+.card.green{border-left:4px solid #27ae60}.card.green .card-value{color:#27ae60}
+.card.blue{border-left:4px solid #3498db}.card.blue .card-value{color:#3498db}
+.card.orange{border-left:4px solid #f39c12}.card.orange .card-value{color:#f39c12}
+.card.red{border-left:4px solid #e74c3c}.card.red .card-value{color:#e74c3c}
+.charts{display:grid;grid-template-columns:1fr 1fr;gap:16px;margin-bottom:20px}
+.chart-box{background:#fff;border-radius:12px;padding:18px;box-shadow:0 2px 8px rgba(0,0,0,.06)}
+.chart-box h4{font-size:.82rem;color:#2c3e50;margin-bottom:12px}
+.chart-box canvas{max-height:280px}
+.table-box{background:#fff;border-radius:12px;padding:18px;box-shadow:0 2px 8px rgba(0,0,0,.06);margin-bottom:20px}
+.table-box h4{font-size:.82rem;color:#2c3e50;margin-bottom:10px}
+table{width:100%;border-collapse:collapse;font-size:.75rem}
+th{background:#f5f7fa;padding:10px 8px;text-align:left;font-weight:700;color:#555;border-bottom:2px solid #e0e5ea;white-space:nowrap}
+td{padding:9px 8px;border-bottom:1px solid #eee;color:#333}
+tr:hover td{background:#f8f9fb}
+.score-badge{padding:3px 8px;border-radius:10px;font-weight:700;font-size:.7rem}
+.score-high{background:#d4efdf;color:#27ae60}.score-mid{background:#fef9e7;color:#f39c12}.score-low{background:#fadbd8;color:#e74c3c}
+.class-tag{padding:3px 8px;border-radius:4px;font-size:.68rem;font-weight:600}
+.tag-a{background:#d6eaf8;color:#2980b9}.tag-b{background:#d5f5e3;color:#27ae60}.tag-c{background:#fdebd0;color:#e67e22}
+
+/* 学生管理样式 */
+.student-mgmt{display:none}.student-mgmt.active{display:block}
+.spreadsheet{overflow-x:auto;margin-bottom:12px}
+.spreadsheet table{border:2px solid #ddd}
+.spreadsheet td{padding:0}
+.spreadsheet td input{width:100%;border:none;padding:8px 6px;font-size:.73rem;outline:none;background:transparent;min-width:60px}
+.spreadsheet td input:focus{background:#eef4fa;box-shadow:inset 0 0 0 2px #3498db}
+.spreadsheet .row-num{color:#aaa;font-size:.68rem;text-align:center;min-width:30px;padding:8px 4px!important}
+.spreadsheet .btn-del{padding:3px 8px;border-radius:4px;border:1px solid #e74c3c;background:#fff;color:#e74c3c;cursor:pointer;font-size:.68rem}
+.spreadsheet .btn-del:hover{background:#e74c3c;color:#fff}
+.btn-row{padding:6px 16px;border-radius:6px;border:1.5px dashed #3498db;background:transparent;color:#3498db;cursor:pointer;font-weight:700;font-size:.78rem;margin-right:8px}
+.btn-row:hover{background:#eef4fa}
+.btn-save{padding:6px 20px;border-radius:6px;border:none;background:#27ae60;color:#fff;cursor:pointer;font-weight:700;font-size:.78rem;margin-right:8px}
+.btn-save:hover{background:#219a52}
+.import-area{margin-top:16px;padding:14px;background:#f8f9fb;border-radius:8px;border:1px solid #e0e5ea}
+.import-area h4{font-size:.8rem;color:#2c3e50;margin-bottom:8px}
+.import-area textarea{width:100%;height:120px;padding:10px;border-radius:6px;border:1.5px solid #ddd;font-family:monospace;font-size:.72rem;outline:none;resize:vertical}
+.import-area .btn-import{margin-top:8px;padding:6px 18px;border-radius:6px;border:none;background:#3498db;color:#fff;cursor:pointer;font-weight:700;font-size:.78rem}
+.import-area .btn-import:hover{background:#2980b9}
+
+@media(max-width:1000px){.charts{grid-template-columns:1fr}.cards{grid-template-columns:repeat(2,1fr)}}
+</style>
+</head>
+<body>
+
+<!-- 教师登录遮罩 -->
+<div class="login-overlay" id="loginOverlay">
+    <div class="login-box">
+        <div class="login-icon">👨‍🏫</div>
+        <h2>教师管理后台</h2>
+        <div class="sub">请输入教师账号密码</div>
+        <input type="text" id="teacherUser" placeholder="教师账号" onkeydown="if(event.key==='Enter')teacherLogin()">
+        <input type="password" id="teacherPass" placeholder="密码" onkeydown="if(event.key==='Enter')teacherLogin()">
+        <button class="btn-login" onclick="teacherLogin()">登 录</button>
+        <div class="hint">默认教师账号: teacher / 123456</div>
+    </div>
+</div>
+
+<div class="header">
+    <h1>📊 教师管理后台</h1>
+    <button class="tab-btn active" onclick="switchAdminTab('grades')">📊 成绩总览</button>
+    <button class="tab-btn" onclick="switchAdminTab('students')">👨‍🎓 学生管理</button>
+    <span class="sep"></span>
+    <span id="teacherName" style="font-size:.78rem;color:#f39c12;"></span>
+    <button onclick="teacherLogout()" style="background:transparent;border:1px solid rgba(255,255,255,.3);color:#fff;padding:5px 14px;border-radius:6px;cursor:pointer;font-size:.75rem;">退出</button>
+    <a href="主页.html">🏠 返回主页</a>
+</div>
+
+<div class="layout">
+    <!-- 成绩总览侧边栏 -->
+    <div class="sidebar" id="sidebarGrades">
+        <h3>🔍 筛选条件</h3>
+        <div class="filter-group"><label>年级</label><select id="filterGrade" onchange="onFilterChange()"><option value="all">全部年级</option><option value="八年级">八年级</option></select></div>
+        <div class="filter-group"><label>班级</label><select id="filterClass" onchange="onClassFilter()"><option value="all">全部班级</option></select></div>
+        <div class="filter-group"><label>实验</label><select id="filterExp" onchange="onFilterChange()"><option value="all">全部实验</option><option value="1">实验一</option><option value="2">实验二</option><option value="3">实验三</option><option value="4">实验四</option><option value="5">实验五</option><option value="6">实验六</option><option value="7">实验七</option></select></div>
+        <div class="filter-group"><label>搜索</label><input type="text" id="filterStudent" placeholder="姓名或学号..." oninput="onFilterChange()"></div>
+        <button class="btn-filter" onclick="resetFilters()">🔄 重置筛选</button>
+    </div>
+
+    <!-- 学生管理侧边栏 -->
+    <div class="sidebar" id="sidebarStudents" style="display:none">
+        <h3>📋 操作</h3>
+        <p style="font-size:.72rem;color:#888;margin-bottom:12px;">直接在表格中编辑学生信息，修改后点击"保存更改"。</p>
+        <button class="btn-filter" onclick="addStudentRow()">➕ 添加学生</button>
+        <div class="import-area">
+            <h4>📥 批量导入</h4>
+            <p style="font-size:.68rem;color:#888;margin-bottom:6px;">每行一个学生：学号,姓名,班级,密码</p>
+            <textarea id="importText" placeholder="G10101,张三,高一1班,123456&#10;G10102,李四,高一1班,123456&#10;G20101,王五,高二1班,123456"></textarea>
+            <button class="btn-import" onclick="importStudents()">📥 导入</button>
+        </div>
+        <div class="import-area" style="margin-top:10px;">
+            <h4>📤 导出学生列表</h4>
+            <button class="btn-import" onclick="exportStudents()">📤 导出CSV</button>
+        </div>
+    </div>
+
+    <div class="main" id="mainContent"></div>
+</div>
+
+<script>
+// ==================== 教师登录 ====================
+const TEACHER_USERS = {'teacher':'123456','admin':'admin123','王老师':'teacher888'};
+let teacherUser = localStorage.getItem('iot_teacher');
+const LOGIN_OVERLAY = document.getElementById('loginOverlay');
+
+function teacherLogin(){
+    const u = document.getElementById('teacherUser').value.trim();
+    const p = document.getElementById('teacherPass').value.trim();
+    if(!u||!p){alert('请输入教师账号和密码');return}
+    if(TEACHER_USERS[u] && TEACHER_USERS[u]===p){
+        teacherUser = u; localStorage.setItem('iot_teacher', u);
+        LOGIN_OVERLAY.classList.add('hidden');
+        document.getElementById('teacherName').textContent = '👨‍🏫 '+u;
+    }else{alert('账号或密码错误！')}
+}
+function teacherLogout(){
+    localStorage.removeItem('iot_teacher'); teacherUser=null;
+    LOGIN_OVERLAY.classList.remove('hidden');
+    document.getElementById('teacherUser').value=''; document.getElementById('teacherPass').value='';
+}
+if(teacherUser && TEACHER_USERS[teacherUser]){
+    LOGIN_OVERLAY.classList.add('hidden');
+    document.getElementById('teacherName').textContent = '👨‍🏫 '+teacherUser;
+}
+
+// ==================== 学生数据存储 ====================
+function loadStudents(){
+    const raw = localStorage.getItem('iot_students');
+    if(raw) return JSON.parse(raw);
+    // 默认演示数据
+    return generateDemoData();
+}
+function saveStudents(data){ localStorage.setItem('iot_students', JSON.stringify(data)); }
+
+function generateDemoData(){
+    const data = [];
+    const surnames = ['张','李','王','陈','刘','杨','赵','黄','周','吴','徐','孙','马','朱','胡'];
+    const names = ['伟','芳','敏','静','强','磊','洋','勇','艳','涛','鑫','鹏','浩','博','宇'];
+    const grade = '八年级';
+    ['1班','2班','3班','4班','5班','6班'].forEach((cls,ci)=>{
+        for(let i=0;i<18;i++){
+            const sid = '8'+String(ci+1).padStart(2,'0')+String(i+1).padStart(2,'0');
+            const name = surnames[Math.floor(Math.random()*surnames.length)]+names[Math.floor(Math.random()*names.length)];
+            const sc = {};
+            for(let e=1;e<=7;e++){ if(Math.random()>.15) sc[e]=Math.floor(40+Math.random()*60); else sc[e]=null; }
+            data.push({id:sid,name,grade:grade,cls:cls,pass:'123456',scores:sc});
+        }
+    });
+    saveStudents(data);
+    return data;
+}
+
+// ==================== 成绩总览 ====================
+const EXP_NAMES = ['实验一','实验二','实验三','实验四','实验五','实验六','实验七'];
+
+function getStudents(){ return loadStudents(); }
+
+function getFiltered(){
+    // 每次都重新加载，确保能看到最新提交的成绩
+    const students = loadStudents();
+    const g=document.getElementById('filterGrade').value;
+    const c=document.getElementById('filterClass').value;
+    const e=document.getElementById('filterExp').value;
+    const s=document.getElementById('filterStudent').value.trim().toLowerCase();
+    return students.filter(st=>{
+        if(g!=='all'&&st.grade!==g)return false;
+        if(c!=='all'&&st.cls!==c)return false;
+        if(s&&st.name.toLowerCase().indexOf(s)===-1&&st.id.toLowerCase().indexOf(s)===-1)return false;
+        return true;
+    });
+}
+function onFilterChange(){ updateClassOptions(); renderGrades(); }
+function onClassFilter(){ renderGrades(); }
+function updateClassOptions(){
+    const students = loadStudents();
+    const g=document.getElementById('filterGrade').value;
+    const sel=document.getElementById('filterClass'),cur=sel.value;
+    sel.innerHTML='<option value="all">全部班级</option>';
+    const seen=new Set();
+    students.forEach(s=>{if(g==='all'||s.grade===g){if(!seen.has(s.cls)){seen.add(s.cls);sel.innerHTML+=`<option value="${s.cls}">${s.cls}</option>`}}});
+    sel.value=cur;
+}
+function resetFilters(){
+    document.getElementById('filterGrade').value='all';
+    document.getElementById('filterClass').value='all';
+    document.getElementById('filterExp').value='all';
+    document.getElementById('filterStudent').value='';
+    updateClassOptions();renderGrades();
+}
+
+let chart1=null,chart2=null;
+
+function renderGrades(){
+    const filtered=getFiltered();const total=filtered.length;
+    let sumAvg=0,countDone=0,countPass=0;
+    const clsStats={};const expAvgs=[0,0,0,0,0,0,0,0],expCounts=[0,0,0,0,0,0,0,0];
+    filtered.forEach(st=>{
+        let stSum=0,stCount=0;
+        for(let e=1;e<=7;e++){if(st.scores[e]!==null){stSum+=st.scores[e];stCount++;expAvgs[e]+=st.scores[e];expCounts[e]++}}
+        if(stCount>0){sumAvg+=stSum/stCount;countDone++;if(stSum/stCount>=60)countPass++}
+        const key='八年级 '+st.cls;
+        if(!clsStats[key])clsStats[key]={scores:[],pass:0,total:0};
+        clsStats[key].scores.push(stCount>0?stSum/stCount:0);clsStats[key].total++;
+        if(stCount>0&&stSum/stCount>=60)clsStats[key].pass++;
+    });
+    const expAvgArr=expAvgs.map((s,i)=>expCounts[i]>0?Math.round(s/expCounts[i]):0);
+    const avgAll=countDone>0?Math.round(sumAvg/countDone):0;
+    const passRate=countDone>0?Math.round(countPass/countDone*100):0;
+
+    let html=`<div class="cards">
+        <div class="card blue"><div class="card-label">👨‍🎓 学生总数</div><div class="card-value">${total}</div><div class="card-sub">已筛选范围内</div></div>
+        <div class="card green"><div class="card-label">📊 平均分</div><div class="card-value">${avgAll}</div><div class="card-sub">已提交实验的均分</div></div>
+        <div class="card orange"><div class="card-label">✅ 及格率</div><div class="card-value">${passRate}%</div><div class="card-sub">均分≥60分占比</div></div>
+        <div class="card red"><div class="card-label">📝 提交率</div><div class="card-value">${countDone}/${total}</div><div class="card-sub">至少提交1个实验</div></div>
+    </div>`;
+    html+=`<div class="charts"><div class="chart-box"><h4>📊 各实验平均分</h4><canvas id="chartExp"></canvas></div><div class="chart-box"><h4>📋 各班平均分对比</h4><canvas id="chartClass"></canvas></div></div>`;
+    html+=`<div class="table-box"><h4>📋 学生成绩明细 (${total}人)</h4><div style="overflow-x:auto"><table><tr><th>学号</th><th>姓名</th><th>年级</th><th>班级</th>`;
+    for(let e=1;e<=7;e++)html+=`<th>${EXP_NAMES[e-1]}</th>`;html+=`<th>均分</th><th>状态</th></tr>`;
+    filtered.sort((a,b)=>a.grade.localeCompare(b.grade)||a.cls.localeCompare(b.cls)||a.name.localeCompare(b.name));
+    filtered.forEach(st=>{
+        let stSum=0,stCount=0;
+        for(let e=1;e<=7;e++){if(st.scores[e]!==null){stSum+=st.scores[e];stCount++}}
+        const avg=stCount>0?Math.round(stSum/stCount):0;
+        html+=`<tr><td>${st.id}</td><td><b>${st.name}</b></td><td>八年级</td><td><span class="class-tag tag-a">${st.cls}</span></td>`;
+        for(let e=1;e<=7;e++){const sc=st.scores[e];if(sc===null)html+=`<td style="color:#ccc;">-</td>`;else{const cls=sc>=80?'score-high':sc>=60?'score-mid':'score-low';html+=`<td><span class="score-badge ${cls}">${sc}</span></td>`}}
+        const aCls=avg>=80?'score-high':avg>=60?'score-mid':'score-low';
+        html+=`<td><span class="score-badge ${aCls}">${avg}</span></td><td>${stCount===0?'未开始':avg>=80?'优秀':avg>=60?'良好':'待提升'}</td></tr>`;
+    });
+    html+=`</table></div></div>`;
+    document.getElementById('mainContent').innerHTML=html;
+
+    setTimeout(()=>{
+        if(chart1)chart1.destroy();
+        const ctx1=document.getElementById('chartExp');
+        if(ctx1){chart1=new Chart(ctx1,{type:'bar',data:{labels:EXP_NAMES,datasets:[{label:'平均分',data:expAvgArr.slice(1),backgroundColor:['#3498db','#2ecc71','#f39c12','#e74c3c','#9b59b6','#1abc9c','#e67e22'],borderRadius:6}]},options:{responsive:true,scales:{y:{beginAtZero:true,max:100,ticks:{callback:v=>v+'分'}}},plugins:{legend:{display:false}}}})}
+        if(chart2)chart2.destroy();
+        const ctx2=document.getElementById('chartClass');
+        if(ctx2){const clsKeys=Object.keys(clsStats).sort();const clsAvgs=clsKeys.map(k=>clsStats[k].scores.length>0?Math.round(clsStats[k].scores.reduce((a,b)=>a+b,0)/clsStats[k].scores.length):0);const clsPass=clsKeys.map(k=>clsStats[k].total>0?Math.round(clsStats[k].pass/clsStats[k].total*100):0);chart2=new Chart(ctx2,{type:'bar',data:{labels:clsKeys,datasets:[{label:'均分',data:clsAvgs,backgroundColor:'#3498db',borderRadius:6,yAxisID:'y'},{label:'及格率%',data:clsPass,backgroundColor:'#2ecc71',borderRadius:6,yAxisID:'y1'}]},options:{responsive:true,scales:{y:{beginAtZero:true,max:100,position:'left',title:{display:true,text:'分数'}},y1:{beginAtZero:true,max:100,position:'right',grid:{drawOnChartArea:false},title:{display:true,text:'百分比'}}}}})}
+    },100);
+}
+
+// ==================== 学生管理（电子表格） ====================
+function renderStudentMgmt(){
+    const students = loadStudents();
+    let html=`<div class="table-box"><div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:10px;"><h4>👨‍🎓 学生账号管理 (${students.length}人)</h4><div><button class="btn-save" onclick="saveSpreadsheet()">💾 保存更改</button><button class="btn-row" onclick="addStudentRow()">➕ 添加一行</button></div></div>`;
+    html+=`<div class="spreadsheet"><table><thead><tr><th>#</th><th>学号</th><th>姓名</th><th>年级</th><th>班级</th><th>密码</th><th>操作</th></tr></thead><tbody id="spreadsheetBody">`;
+    students.forEach((st,i)=>{
+        html+=`<tr>
+            <td class="row-num">${i+1}</td>
+            <td><input value="${st.id}" data-field="id" data-idx="${i}"></td>
+            <td><input value="${st.name}" data-field="name" data-idx="${i}"></td>
+            <td><input value="${st.grade}" data-field="grade" data-idx="${i}" style="min-width:50px"></td>
+            <td><input value="${st.cls}" data-field="cls" data-idx="${i}" style="min-width:60px"></td>
+            <td><input value="${st.pass}" data-field="pass" data-idx="${i}" style="min-width:60px"></td>
+            <td><button class="btn-del" onclick="deleteStudent(${i})">删除</button></td>
+        </tr>`;
+    });
+    html+=`</tbody></table></div></div>`;
+    document.getElementById('mainContent').innerHTML=html;
+}
+
+function saveSpreadsheet(){
+    const students = loadStudents();
+    const inputs=document.querySelectorAll('#spreadsheetBody input');
+    inputs.forEach(inp=>{
+        const idx=parseInt(inp.dataset.idx);
+        const field=inp.dataset.field;
+        if(idx>=0&&idx<students.length){
+            students[idx][field]=inp.value.trim();
+        }
+    });
+    saveStudents(students);
+    alert('✅ 学生数据已保存！');
+    renderStudentMgmt();
+}
+
+function addStudentRow(){
+    const students = loadStudents();
+    const newId='8'+String(Math.floor(Math.random()*900+100));
+    students.push({id:newId,name:'新同学',grade:'八年级',cls:'1班',pass:'123456',scores:{}});
+    saveStudents(students);
+    renderStudentMgmt();
+    alert('已添加新行，请编辑信息后点击"保存更改"');
+}
+
+function deleteStudent(idx){
+    const students = loadStudents();
+    if(!confirm(`确定删除学生「${students[idx].name}(${students[idx].id})」吗？此操作不可恢复！`))return;
+    students.splice(idx,1);
+    saveStudents(students);
+    renderStudentMgmt();
+}
+
+function importStudents(){
+    const text=document.getElementById('importText').value.trim();
+    if(!text){alert('请粘贴学生数据');return}
+    const students = loadStudents();
+    const lines=text.split('\n').filter(l=>l.trim());
+    let added=0;
+    lines.forEach(line=>{
+        const parts=line.split(/[,，\t]+/);
+        if(parts.length>=4){
+            const id=parts[0].trim();
+            if(students.find(s=>s.id===id))return;
+            students.push({id,name:parts[1].trim(),grade:'八年级',cls:parts[2].trim(),pass:parts[3].trim()||'123456',scores:{}});
+            added++;
+        }
+    });
+    saveStudents(students);
+    document.getElementById('importText').value='';
+    renderStudentMgmt();
+    alert(`✅ 成功导入 ${added} 名学生！`);
+}
+
+function exportStudents(){
+    const students = loadStudents();
+    let csv='学号,姓名,班级,密码\n';
+    students.forEach(s=>{csv+=`${s.id},${s.name},${s.grade}${s.cls},${s.pass}\n`});
+    const blob=new Blob(['﻿'+csv],{type:'text/csv;charset=utf-8'});
+    const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download='学生列表.csv';a.click();
+}
+
+// ==================== 标签页切换 ====================
+function switchAdminTab(tab){
+    document.querySelectorAll('.tab-btn').forEach(b=>b.classList.remove('active'));
+    document.querySelector(`.tab-btn[onclick*="${tab}"]`).classList.add('active');
+    if(tab==='grades'){
+        document.getElementById('sidebarGrades').style.display='';
+        document.getElementById('sidebarStudents').style.display='none';
+        renderGrades();
+    }else{
+        document.getElementById('sidebarGrades').style.display='none';
+        document.getElementById('sidebarStudents').style.display='';
+        renderStudentMgmt();
+    }
+}
+
+// ==================== 初始化 ====================
+function init(){
+    updateClassOptions();
+    renderGrades();
+}
+init();
+</script>
+</body>
+</html>

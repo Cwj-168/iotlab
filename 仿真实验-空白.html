@@ -1,0 +1,473 @@
+﻿<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>自由实验 · 教学智能仿真系统</title>
+<script src="https://unpkg.com/blockly@9.3.2/blockly.min.js"></script>
+<script src="https://unpkg.com/blockly@9.3.2/msg/zh-hans.js"></script>
+<style>
+*{margin:0;padding:0;box-sizing:border-box}
+body{background:#1a3a4a;font-family:'PingFang SC','Microsoft YaHei',sans-serif;height:100vh;display:flex;flex-direction:column;overflow:hidden;user-select:none}
+.toolbar{background:#1a3a4a;color:#fff;padding:6px 16px;display:flex;align-items:center;gap:10px;z-index:100;flex-shrink:0;flex-wrap:wrap}
+.toolbar h2{font-size:1rem;font-weight:700;letter-spacing:1px;white-space:nowrap}
+.toolbar .sep{flex:1;min-width:8px}
+.toolbar button{padding:5px 12px;border-radius:5px;border:none;cursor:pointer;font-size:.78rem;font-weight:600;transition:.15s;white-space:nowrap}
+.btn-run{background:#27ae60;color:#fff;font-size:.85rem!important;padding:6px 18px!important}
+.btn-run:hover{background:#219a52}.btn-run.running{background:#f39c12;animation:pulse .6s infinite}
+.btn-stop{background:#e74c3c;color:#fff;font-size:.85rem!important;padding:6px 18px!important}.btn-stop:hover{background:#c0392b}
+.btn-clear{background:#c0392b;color:#fff}.btn-clear:hover{background:#a93226}
+.btn-undo{background:#5d7b8c;color:#fff}.btn-undo:hover{background:#4a6573}
+.btn-help{background:#2980b9;color:#fff}.btn-help:hover{background:#2472a4}
+.btn-reset{background:#7f8c8d;color:#fff}.btn-reset:hover{background:#6c7a7b}
+.btn-autowire{background:#16a085;color:#fff;font-weight:700}.btn-autowire:hover{background:#138d72}
+@keyframes pulse{0%,100%{opacity:1}50%{opacity:.6}}
+.main-area{display:flex;flex:1;overflow:hidden}
+.palette{width:185px;background:#f5f7fa;border-right:2px solid #d0d8e0;padding:8px 6px;overflow-y:auto;flex-shrink:0}
+.palette h3{font-size:.78rem;color:#2c3e50;margin-bottom:8px;padding-bottom:4px;border-bottom:2px solid #3498db;text-align:center}
+.palette-item{background:#fff;border:1.5px solid #d5dde5;border-radius:8px;padding:7px 5px;margin-bottom:7px;cursor:grab;text-align:center;transition:.15s;box-shadow:0 1px 3px rgba(0,0,0,.05)}
+.palette-item:hover{border-color:#3498db;box-shadow:0 2px 8px rgba(52,152,219,.15);transform:translateY(-1px)}
+.palette-item:active{cursor:grabbing}
+.palette-item .icon{font-size:1.5rem;margin-bottom:2px}
+.palette-item .label{font-size:.62rem;font-weight:600;color:#2c3e50;line-height:1.2}
+.palette-section{margin-top:10px}
+.palette-section h4{font-size:.68rem;color:#7f8c8d;margin-bottom:4px;text-align:center;border-top:1px solid #e0e5ea;padding-top:6px}
+.workspace-wrap{flex:1;display:flex;flex-direction:column;min-width:0;background:#eef3f7}
+.workspace-container{flex:1;position:relative;overflow:auto;background:radial-gradient(circle,#d9e4ed 1px,transparent 1px);background-size:24px 24px;background-color:#eef3f7}
+.workspace{width:2400px;height:1600px;position:relative}
+.workspace-hint{position:absolute;top:50%;left:50%;transform:translate(-50%,-50%);color:#bcc7d2;font-size:1.3rem;font-weight:700;pointer-events:none;letter-spacing:2px}
+.wire-layer{position:absolute;top:0;left:0;width:100%;height:100%;pointer-events:none;z-index:10}
+.wire-layer path{pointer-events:stroke;cursor:pointer}
+.wire-layer path:hover{stroke-width:4!important}
+.component{position:absolute;background:#fff;border-radius:12px;box-shadow:0 3px 12px rgba(0,0,0,.12);cursor:move;z-index:20;transition:box-shadow .2s}
+.component:hover{box-shadow:0 5px 20px rgba(0,0,0,.2);z-index:30}
+.component.dragging{box-shadow:0 10px 30px rgba(0,0,0,.3);z-index:50;opacity:.9}
+.component.selected{box-shadow:0 0 0 3px #3498db,0 5px 20px rgba(52,152,219,.3)}
+.comp-header{font-size:.62rem;font-weight:700;color:#fff;padding:4px 8px;border-radius:12px 12px 0 0;text-align:center;letter-spacing:.3px}
+.comp-body{position:relative;padding:2px;display:flex;align-items:center;justify-content:center}
+.comp-visual{font-size:2rem;text-align:center;padding:4px}
+.comp-visual.led-on-green{filter:drop-shadow(0 0 12px #2ecc71) brightness(1.3)}
+.comp-visual.led-on-red{filter:drop-shadow(0 0 12px #e74c3c) brightness(1.3)}
+.comp-visual.buzzer-active{animation:buzzerShake .1s ease-in-out infinite}
+@keyframes buzzerShake{0%,100%{transform:translateX(0)}25%{transform:translateX(-3px)}75%{transform:translateX(3px)}}
+.lcd-screen{width:170px;height:55px;background:#1a3a5c;color:#2ecc71;font-family:'Courier New',monospace;font-size:13px;padding:6px 10px;border-radius:6px;margin:6px auto;text-align:left;line-height:1.4;overflow:hidden;transition:.3s}
+.lcd-screen.bright{background:#1a5c3a}
+.pin{position:absolute;width:13px;height:13px;background:#f1c40f;border:2px solid #e67e22;border-radius:50%;cursor:crosshair;z-index:40;transform:translate(-50%,-50%)}
+.pin:hover{background:#e74c3c;border-color:#c0392b;transform:translate(-50%,-50%) scale(1.4)}
+.pin.connected{background:#2ecc71;border-color:#27ae60}
+.pin.highlight{background:#e74c3c;border-color:#c0392b;animation:pinGlow .4s ease-in-out infinite}
+@keyframes pinGlow{0%,100%{box-shadow:0 0 0 0 rgba(231,76,60,.5)}50%{box-shadow:0 0 0 8px rgba(231,76,60,0)}}
+.pin-label{position:absolute;font-size:8px;color:#555;white-space:nowrap;pointer-events:none;font-weight:600}
+.pin-label.left{right:18px;top:50%;transform:translateY(-50%);text-align:right}
+.pin-label.right{left:18px;top:50%;transform:translateY(-50%);text-align:left}
+.pin-label.bottom{top:18px;left:50%;transform:translateX(-50%);text-align:center}
+.comp-esp32 .comp-header{background:#2c3e50}.comp-rfid .comp-header{background:#8e44ad}
+.comp-lcd .comp-header{background:#2980b9}.comp-buzzer .comp-header{background:#e67e22}
+.comp-led-g .comp-header{background:#27ae60}.comp-led-r .comp-header{background:#e74c3c}
+.comp-relay .comp-header{background:#16a085}.comp-gate .comp-header{background:#7f8c8d}
+.comp-ir .comp-header{background:#e67e22}.comp-dht22 .comp-header{background:#e67e22}
+.comp-light .comp-header{background:#f39c12}.comp-sound .comp-header{background:#8e44ad}
+.comp-rain .comp-header{background:#2980b9}.comp-servo .comp-header{background:#c0392b}
+.code-panel{width:420px;flex-shrink:0;background:#f8f9fb;border-left:2px solid #d0d8e0;display:flex;flex-direction:column;position:relative}
+.resize-handle{position:absolute;left:-4px;top:0;bottom:0;width:8px;cursor:ew-resize;z-index:50;background:transparent}
+.resize-handle:hover{background:rgba(52,152,219,.15)}
+.code-panel-header{background:#2c3e50;color:#fff;padding:6px 14px;font-size:.78rem;font-weight:700;text-align:center;letter-spacing:1px;flex-shrink:0}
+.blockly-area{flex:1;min-height:150px;position:relative}
+.v-resize-handle{height:6px;background:#d0d8e0;cursor:row-resize;flex-shrink:0;transition:background .15s}
+.v-resize-handle:hover,.v-resize-handle.active{background:#3498db}
+.code-output{min-height:60px;flex-shrink:0;border-top:1px solid #d0d8e0;background:#1e1e1e;color:#d4d4d4;font-family:'Consolas','Courier New',monospace;font-size:.68rem;padding:8px 10px;overflow-y:auto;white-space:pre-wrap;line-height:1.4}
+.code-output .label{color:#6a9955;font-weight:700;display:block;margin-bottom:4px}
+.help-overlay{display:none;position:fixed;top:0;left:0;right:0;bottom:0;background:rgba(0,0,0,.5);z-index:999;justify-content:center;align-items:center}
+.help-overlay.show{display:flex}
+.help-dialog{background:#fff;border-radius:16px;padding:24px 28px;max-width:550px;box-shadow:0 20px 60px rgba(0,0,0,.3)}
+.help-dialog h3{margin-bottom:10px;color:#2c3e50}
+.help-dialog ul{font-size:.82rem;line-height:1.8;color:#555;margin-bottom:12px;padding-left:18px}
+.help-dialog button{padding:7px 24px;border-radius:20px;border:none;background:#3498db;color:#fff;font-weight:700;cursor:pointer;font-size:.85rem}
+.context-menu{display:none;position:fixed;background:#fff;border-radius:8px;box-shadow:0 8px 30px rgba(0,0,0,.2);z-index:200;min-width:130px;overflow:hidden}
+.context-menu.show{display:block}
+.context-menu div{padding:9px 18px;font-size:.82rem;cursor:pointer;color:#333}
+.context-menu div:hover{background:#eef4fa}
+@media(max-width:1100px){.code-panel{width:320px}.palette{width:140px}}
+@media(max-width:800px){.main-area{flex-direction:column}.palette{width:100%;flex-direction:row;display:flex;flex-wrap:wrap;gap:4px;padding:4px;overflow-y:visible}.palette-item{flex:0 0 auto;width:65px;padding:4px 2px}.palette-item .icon{font-size:1.2rem}.palette-item .label{font-size:.5rem}.palette h3{display:none}.code-panel{width:100%;height:350px}.workspace-container{height:300px}}
+</style>
+</head>
+<body>
+<div class="toolbar">
+    <h2>🧪 自由实验 · 物联网综合仿真</h2>
+    <span class="sep"></span>
+    <a href="主页.html" style="color:#ddd;text-decoration:none;font-size:.78rem;padding:5px 12px;border-radius:5px;background:#5d7b8c;">🏠 返回主页</a>
+    <span class="sep"></span>
+    <button class="btn-run" id="btnRun">▶ 运行程序</button>
+    <button class="btn-stop" id="btnStop" onclick="stopProgram()">⏹ 停止运行</button>
+    <span class="sep"></span>
+    <button class="btn-undo" onclick="undoWire()">↩ 撤销连线</button>
+    <button class="btn-clear" onclick="clearAllWires()">🗑 清除连线</button>
+    <button class="btn-reset" onclick="resetAll()">🔄 全部清空</button>
+    <button class="btn-autowire" onclick="smartWire()">🔗 智能连线</button>
+    <button class="btn-help" onclick="showHelp()">❓</button>
+</div>
+
+<div class="main-area">
+    <div class="palette" id="palette">
+        <h3>📦 全部元件库</h3>
+        <div class="palette-section"><h4>🎛️ 主控板</h4></div>
+        <div class="palette-item" draggable="true" data-type="esp32"><div class="icon">🎛️</div><div class="label">ESP32</div></div>
+        <div class="palette-section"><h4>📡 传感器</h4></div>
+        <div class="palette-item" draggable="true" data-type="rfid"><div class="icon">📡</div><div class="label">RFID-RC522</div></div>
+        <div class="palette-item" draggable="true" data-type="dht22"><div class="icon">🌡️</div><div class="label">DHT22温湿度</div></div>
+        <div class="palette-item" draggable="true" data-type="ir"><div class="icon">👤</div><div class="label">红外传感器</div></div>
+        <div class="palette-item" draggable="true" data-type="light"><div class="icon">☀️</div><div class="label">光照传感器</div></div>
+        <div class="palette-item" draggable="true" data-type="sound"><div class="icon">🎤</div><div class="label">声音传感器</div></div>
+        <div class="palette-item" draggable="true" data-type="rain"><div class="icon">🌧️</div><div class="label">雨滴传感器</div></div>
+        <div class="palette-section"><h4>🖥️ 显示与指示</h4></div>
+        <div class="palette-item" draggable="true" data-type="lcd"><div class="icon">🖥️</div><div class="label">LCD1602</div></div>
+        <div class="palette-item" draggable="true" data-type="led-g"><div class="icon">🟢</div><div class="label">绿色LED</div></div>
+        <div class="palette-item" draggable="true" data-type="led-r"><div class="icon">🔴</div><div class="label">红色LED</div></div>
+        <div class="palette-item" draggable="true" data-type="buzzer"><div class="icon">🔊</div><div class="label">蜂鸣器</div></div>
+        <div class="palette-section"><h4>⚡ 执行器</h4></div>
+        <div class="palette-item" draggable="true" data-type="relay"><div class="icon">🔀</div><div class="label">继电器</div></div>
+        <div class="palette-item" draggable="true" data-type="gate"><div class="icon">🚧</div><div class="label">闸机</div></div>
+        <div class="palette-item" draggable="true" data-type="servo"><div class="icon">⚙️</div><div class="label">舵机</div></div>
+    </div>
+
+    <div class="workspace-wrap">
+        <div class="workspace-container" id="workspaceContainer">
+            <div class="workspace" id="workspace">
+                <div class="workspace-hint" id="workspaceHint">👆 从左侧拖入元件，点击引脚连线，右侧编写积木程序</div>
+                <svg class="wire-layer" id="wireLayer"></svg>
+            </div>
+        </div>
+    </div>
+
+    <div class="code-panel" id="codePanel">
+        <div class="resize-handle" id="resizeHandle"></div>
+        <div class="code-panel-header">🧩 积木编程区</div>
+        <div class="blockly-area" id="blocklyArea"></div>
+        <div class="v-resize-handle" id="vResizeHandle"></div>
+        <div class="code-output" id="codeOutput"><span class="label">// 运行日志</span></div>
+    </div>
+</div>
+
+<div class="help-overlay" id="helpOverlay">
+    <div class="help-dialog">
+        <h3>🔧 自由实验说明</h3>
+        <ul>
+            <li>此工作区包含<b>全部14种元器件</b>和<b>完整积木库</b></li>
+            <li>可自由搭建任意物联网电路并编写程序</li>
+            <li><b>智能连线</b>：自动根据元件类型匹配合适的引脚连接</li>
+            <li>无预设电路，完全由你自由发挥</li>
+        </ul>
+        <button onclick="hideHelp()">我知道了</button>
+    </div>
+</div>
+
+<div class="context-menu" id="contextMenu"><div onclick="deleteSelectedComp()">🗑 删除元件</div></div>
+
+<script>
+if(!localStorage.getItem('iot_user')){alert('请先登录后再进入实验！');window.location.href='主页.html'}
+// ==================== 全元件定义 ====================
+const COMP_DEFS = {
+    esp32:{name:'ESP32 主控板',cssClass:'comp-esp32',w:220,h:200,icon:'🎛️',pins:[
+        {id:'esp32_3v3',label:'3.3V',x:0,y:20,side:'left'},{id:'esp32_gnd',label:'GND',x:0,y:44,side:'left'},
+        {id:'esp32_gpio5',label:'GPIO5',x:0,y:68,side:'left'},{id:'esp32_gpio18',label:'GPIO18',x:0,y:92,side:'left'},
+        {id:'esp32_gpio19',label:'GPIO19',x:0,y:116,side:'left'},{id:'esp32_gpio4',label:'GPIO4',x:0,y:140,side:'left'},
+        {id:'esp32_gpio23',label:'GPIO23',x:220,y:44,side:'right'},{id:'esp32_gpio13',label:'GPIO13',x:220,y:68,side:'right'},
+        {id:'esp32_gpio14',label:'GPIO14',x:220,y:92,side:'right'},{id:'esp32_gpio25',label:'GPIO25',x:220,y:116,side:'right'},
+        {id:'esp32_gpio26',label:'GPIO26',x:220,y:140,side:'right'},{id:'esp32_gpio27',label:'GPIO27',x:220,y:164,side:'right'},
+    ]},
+    rfid:{name:'RFID-RC522',cssClass:'comp-rfid',w:170,h:150,icon:'📡',pins:[
+        {id:'rfid_sda',label:'SDA',x:0,y:30,side:'left'},{id:'rfid_sck',label:'SCK',x:0,y:60,side:'left'},
+        {id:'rfid_mosi',label:'MOSI',x:0,y:90,side:'left'},{id:'rfid_miso',label:'MISO',x:170,y:30,side:'right'},
+        {id:'rfid_3v3',label:'3.3V',x:170,y:60,side:'right'},{id:'rfid_gnd',label:'GND',x:170,y:90,side:'right'},
+    ]},
+    dht22:{name:'DHT22温湿度',cssClass:'comp-dht22',w:180,h:195,icon:'🌡️',pins:[
+        {id:'dht_sig',label:'SIG',x:0,y:55,side:'left'},{id:'dht_vcc',label:'VCC',x:180,y:45,side:'right'},{id:'dht_gnd',label:'GND',x:180,y:80,side:'right'},
+    ]},
+    ir:{name:'红外传感器',cssClass:'comp-ir',w:140,h:100,icon:'👤',pins:[
+        {id:'ir_sig',label:'SIG',x:0,y:35,side:'left'},{id:'ir_vcc',label:'VCC',x:140,y:30,side:'right'},{id:'ir_gnd',label:'GND',x:140,y:58,side:'right'},
+    ]},
+    light:{name:'光照传感器',cssClass:'comp-light',w:140,h:100,icon:'☀️',pins:[
+        {id:'light_sig',label:'SIG',x:0,y:35,side:'left'},{id:'light_vcc',label:'VCC',x:140,y:30,side:'right'},{id:'light_gnd',label:'GND',x:140,y:58,side:'right'},
+    ]},
+    sound:{name:'声音传感器',cssClass:'comp-sound',w:140,h:100,icon:'🎤',pins:[
+        {id:'sound_sig',label:'SIG',x:0,y:35,side:'left'},{id:'sound_vcc',label:'VCC',x:140,y:30,side:'right'},{id:'sound_gnd',label:'GND',x:140,y:58,side:'right'},
+    ]},
+    rain:{name:'雨滴传感器',cssClass:'comp-rain',w:140,h:100,icon:'🌧️',pins:[
+        {id:'rain_sig',label:'SIG',x:0,y:35,side:'left'},{id:'rain_vcc',label:'VCC',x:140,y:30,side:'right'},{id:'rain_gnd',label:'GND',x:140,y:58,side:'right'},
+    ]},
+    lcd:{name:'LCD1602',cssClass:'comp-lcd',w:190,h:145,icon:'🖥️',pins:[
+        {id:'lcd_gnd',label:'GND',x:0,y:24,side:'left'},{id:'lcd_vcc',label:'VCC',x:0,y:52,side:'left'},
+        {id:'lcd_sda',label:'SDA',x:0,y:80,side:'left'},{id:'lcd_scl',label:'SCL',x:0,y:108,side:'left'},
+    ]},
+    'led-g':{name:'绿色LED',cssClass:'comp-led-g',w:90,h:95,icon:'🟢',pins:[
+        {id:'ledg_sig',label:'SIG',x:28,y:95,side:'bottom'},{id:'ledg_gnd',label:'GND',x:62,y:95,side:'bottom'},
+    ]},
+    'led-r':{name:'红色LED',cssClass:'comp-led-r',w:90,h:95,icon:'🔴',pins:[
+        {id:'ledr_sig',label:'SIG',x:28,y:95,side:'bottom'},{id:'ledr_gnd',label:'GND',x:62,y:95,side:'bottom'},
+    ]},
+    buzzer:{name:'蜂鸣器',cssClass:'comp-buzzer',w:100,h:95,icon:'🔊',pins:[
+        {id:'buzzer_sig',label:'SIG',x:30,y:95,side:'bottom'},{id:'buzzer_gnd',label:'GND',x:70,y:95,side:'bottom'},
+    ]},
+    relay:{name:'继电器',cssClass:'comp-relay',w:130,h:120,icon:'🔀',pins:[
+        {id:'relay_sig',label:'SIG',x:0,y:30,side:'left'},{id:'relay_vcc',label:'VCC',x:0,y:60,side:'left'},{id:'relay_gnd',label:'GND',x:0,y:90,side:'left'},
+        {id:'relay_com',label:'COM',x:130,y:35,side:'right'},{id:'relay_no',label:'NO',x:130,y:65,side:'right'},{id:'relay_nc',label:'NC',x:130,y:95,side:'right'},
+    ]},
+    gate:{name:'闸机',cssClass:'comp-gate',w:140,h:130,icon:'🚧',pins:[
+        {id:'gate_ctrl',label:'控制',x:0,y:55,side:'left'},{id:'gate_gnd',label:'GND',x:0,y:85,side:'left'},
+    ]},
+    servo:{name:'舵机',cssClass:'comp-servo',w:120,h:110,icon:'⚙️',pins:[
+        {id:'servo_sig',label:'SIG',x:0,y:35,side:'left'},{id:'servo_vcc',label:'VCC',x:120,y:30,side:'right'},{id:'servo_gnd',label:'GND',x:120,y:58,side:'right'},
+    ]},
+};
+
+// ==================== 全局状态 ====================
+let components=[],wires=[],compIdCounter=0,wireIdCounter=0,selectedComp=null,wireStart=null,contextTarget=null;
+let blocklyWorkspace=null,isRunning=false;
+const workspace=document.getElementById('workspace'),wireLayer=document.getElementById('wireLayer'),
+      workspaceHint=document.getElementById('workspaceHint'),workspaceContainer=document.getElementById('workspaceContainer');
+
+// ==================== 创建元件 ====================
+function createComponent(type,x,y){
+    const def=COMP_DEFS[type];if(!def)return null;
+    const id='comp_'+(++compIdCounter),el=document.createElement('div');
+    el.className='component '+def.cssClass;el.id=id;
+    el.style.left=x+'px';el.style.top=y+'px';el.style.width=def.w+'px';el.style.height=def.h+'px';
+    el.setAttribute('data-compid',id);el.setAttribute('data-type',type);
+    let innerHTML=`<div class="comp-header">${def.name}</div><div class="comp-body">`;
+    if(type==='lcd'){innerHTML+=`<div style="text-align:center;"><div class="comp-visual">${def.icon}</div><div class="lcd-screen" id="lcdScreen_${id}">等待数据...</div></div>`}
+    else if(type==='dht22'){innerHTML+=`<div style="text-align:center;width:100%;"><div class="comp-visual" style="font-size:1.3rem;">🌡️ 温度 <b id="dhtTemp_${id}">26</b>°C</div><input type="range" min="0" max="50" value="26" style="width:85%;accent-color:#e67e22" onmousedown="event.stopPropagation()"><div class="comp-visual" style="font-size:1.3rem;">💧 湿度 <b id="dhtHum_${id}">60</b>%</div><input type="range" min="0" max="100" value="60" style="width:85%;accent-color:#3498db" onmousedown="event.stopPropagation()"></div>`}
+    else{innerHTML+=`<div class="comp-visual">${def.icon}</div>`}
+    innerHTML+='</div>';el.innerHTML=innerHTML;
+    const pinEls={};
+    def.pins.forEach(pin=>{
+        const pinEl=document.createElement('div');pinEl.className='pin';
+        pinEl.id='pin_'+id+'_'+pin.id;pinEl.style.left=pin.x+'px';pinEl.style.top=pin.y+'px';
+        pinEl.setAttribute('data-compid',id);pinEl.setAttribute('data-pinid',pin.id);pinEl.title=pin.label;
+        const lbl=document.createElement('span');lbl.className='pin-label '+pin.side;lbl.textContent=pin.label;
+        pinEl.appendChild(lbl);pinEl.addEventListener('mousedown',(e)=>onPinMouseDown(e,id,pin.id,pinEl));
+        el.appendChild(pinEl);pinEls[pin.id]=pinEl;
+    });
+    el.addEventListener('mousedown',(e)=>onCompMouseDown(e,id,el));
+    el.addEventListener('contextmenu',(e)=>onCompContextMenu(e,id));
+    workspace.appendChild(el);
+    components.push({id,type,x,y,el,pinEls});updateHint();return components[components.length-1];
+}
+
+// ==================== 拖动 & 连线 (复用实验一逻辑) ====================
+function onCompMouseDown(e,compId,el){if(e.target.classList.contains('pin'))return;if(e.button!==0)return;e.preventDefault();selectComponent(compId);const comp=components.find(c=>c.id===compId);if(!comp)return;const startX=e.clientX,startY=e.clientY,origX=comp.x,origY=comp.y;el.classList.add('dragging');function onMove(ev){comp.x=Math.max(0,origX+ev.clientX-startX);comp.y=Math.max(0,origY+ev.clientY-startY);el.style.left=comp.x+'px';el.style.top=comp.y+'px';updateAllWires()}function onUp(){el.classList.remove('dragging');document.removeEventListener('mousemove',onMove);document.removeEventListener('mouseup',onUp)}document.addEventListener('mousemove',onMove);document.addEventListener('mouseup',onUp)}
+function selectComponent(compId){components.forEach(c=>c.el.classList.remove('selected'));selectedComp=components.find(c=>c.id===compId);if(selectedComp)selectedComp.el.classList.add('selected')}
+function onPinMouseDown(e,compId,pinId,pinEl){e.preventDefault();e.stopPropagation();if(wireStart){if(wireStart.compId===compId&&wireStart.pinId===pinId){cancelWireStart();return}addWire(wireStart.compId,wireStart.pinId,compId,pinId);cancelWireStart();return}wireStart={compId,pinId,pinEl};pinEl.classList.add('highlight')}
+function cancelWireStart(){if(wireStart){wireStart.pinEl.classList.remove('highlight');wireStart=null}}
+function addWire(fromCompId,fromPinId,toCompId,toPinId){const exists=wires.find(w=>(w.fromCompId===fromCompId&&w.fromPinId===fromPinId&&w.toCompId===toCompId&&w.toPinId===toPinId)||(w.fromCompId===toCompId&&w.fromPinId===toPinId&&w.toCompId===fromCompId&&w.toPinId===fromPinId));if(exists)return;const fc=components.find(c=>c.id===fromCompId),tc=components.find(c=>c.id===toCompId);if(!fc||!tc)return;const path=document.createElementNS('http://www.w3.org/2000/svg','path');path.setAttribute('stroke','#e74c3c');path.setAttribute('stroke-width','2.5');path.setAttribute('fill','none');path.setAttribute('stroke-linecap','round');path.setAttribute('data-wireid','wire_'+(wireIdCounter+1));path.style.pointerEvents='stroke';path.addEventListener('contextmenu',(e)=>onWireContextMenu(e,'wire_'+(wireIdCounter+1)));wireLayer.appendChild(path);const wire={id:'wire_'+(++wireIdCounter),fromCompId,fromPinId,toCompId,toPinId,pathEl:path};wires.push(wire);if(fc.pinEls[fromPinId])fc.pinEls[fromPinId].classList.add('connected');if(tc.pinEls[toPinId])tc.pinEls[toPinId].classList.add('connected');updateWirePath(wire)}
+function updateWirePath(wire){const fc=components.find(c=>c.id===wire.fromCompId),tc=components.find(c=>c.id===wire.toCompId);if(!fc||!tc)return;const fd=COMP_DEFS[fc.type],td=COMP_DEFS[tc.type],fp=fd.pins.find(p=>p.id===wire.fromPinId),tp=td.pins.find(p=>p.id===wire.toPinId);if(!fp||!tp)return;const x1=fc.x+fp.x,y1=fc.y+fp.y,x2=tc.x+tp.x,y2=tc.y+tp.y,dx=Math.abs(x2-x1)*0.5;wire.pathEl.setAttribute('d',`M ${x1} ${y1} C ${x1+dx} ${y1}, ${x2-dx} ${y2}, ${x2} ${y2}`)}
+function updateAllWires(){wires.forEach(w=>updateWirePath(w))}
+function removeWire(wireId){const idx=wires.findIndex(w=>w.id===wireId);if(idx===-1)return;const wire=wires[idx];wire.pathEl.remove();const h=(cid,pid,eid)=>wires.some(w=>w.id!==eid&&((w.fromCompId===cid&&w.fromPinId===pid)||(w.toCompId===cid&&w.toPinId===pid)));const fc=components.find(c=>c.id===wire.fromCompId),tc=components.find(c=>c.id===wire.toCompId);if(fc&&fc.pinEls[wire.fromPinId]&&!h(wire.fromCompId,wire.fromPinId,wireId))fc.pinEls[wire.fromPinId].classList.remove('connected');if(tc&&tc.pinEls[wire.toPinId]&&!h(wire.toCompId,wire.toPinId,wireId))tc.pinEls[wire.toPinId].classList.remove('connected');wires.splice(idx,1)}
+function undoWire(){if(wires.length>0)removeWire(wires[wires.length-1].id)}
+function clearAllWires(){if(wires.length===0)return;if(!confirm('确定清除所有连线吗？'))return;while(wires.length>0)removeWire(wires[0].id)}
+function resetAll(){if(!confirm('确定清空所有元件和积木吗？'))return;while(wires.length>0)removeWire(wires[0].id);components.forEach(c=>c.el.remove());components=[];selectedComp=null;compIdCounter=0;wireIdCounter=0;if(blocklyWorkspace)blocklyWorkspace.clear();updateHint();document.getElementById('codeOutput').innerHTML='<span class="label">// 运行日志</span>'}
+// 智能连线：自动匹配已知连接规则
+function smartWire(){const esp=components.find(c=>c.type==='esp32');if(!esp)return;const rules={'rfid':[['rfid_sda','esp32_gpio5'],['rfid_sck','esp32_gpio18'],['rfid_mosi','esp32_gpio23'],['rfid_miso','esp32_gpio19'],['rfid_3v3','esp32_3v3'],['rfid_gnd','esp32_gnd']],'dht22':[['dht_sig','esp32_gpio5'],['dht_vcc','esp32_3v3'],['dht_gnd','esp32_gnd']],'ir':[['ir_sig','esp32_gpio5'],['ir_vcc','esp32_3v3'],['ir_gnd','esp32_gnd']],'light':[['light_sig','esp32_gpio34'],['light_vcc','esp32_3v3'],['light_gnd','esp32_gnd']],'sound':[['sound_sig','esp32_gpio35'],['sound_vcc','esp32_3v3'],['sound_gnd','esp32_gnd']],'rain':[['rain_sig','esp32_gpio34'],['rain_vcc','esp32_3v3'],['rain_gnd','esp32_gnd']],'lcd':[['lcd_sda','esp32_gpio13'],['lcd_scl','esp32_gpio14'],['lcd_vcc','esp32_3v3'],['lcd_gnd','esp32_gnd']],'led-g':[['ledg_sig','esp32_gpio25'],['ledg_gnd','esp32_gnd']],'led-r':[['ledr_sig','esp32_gpio27'],['ledr_gnd','esp32_gnd']],'buzzer':[['buzzer_sig','esp32_gpio26'],['buzzer_gnd','esp32_gnd']],'relay':[['relay_sig','esp32_gpio4'],['relay_vcc','esp32_3v3'],['relay_gnd','esp32_gnd']],'servo':[['servo_sig','esp32_gpio5'],['servo_vcc','esp32_3v3'],['servo_gnd','esp32_gnd']]};components.forEach(c=>{if(rules[c.type]){rules[c.type].forEach(([fp,tp])=>{addWire(c.id,fp,esp.id,tp)})}});const gateC=components.find(c=>c.type==='gate');const relayC=components.find(c=>c.type==='relay');if(gateC&&relayC){addWire(gateC.id,'gate_ctrl',relayC.id,'relay_com');addWire(gateC.id,'gate_gnd',relayC.id,'relay_nc')}}
+
+// ==================== 右键菜单 ====================
+function onCompContextMenu(e,compId){e.preventDefault();contextTarget={type:'comp',id:compId};const menu=document.getElementById('contextMenu');menu.innerHTML='<div onclick="deleteSelectedComp()">🗑 删除元件</div>';menu.style.left=e.clientX+'px';menu.style.top=e.clientY+'px';menu.classList.add('show')}
+function onWireContextMenu(e,wireId){e.preventDefault();e.stopPropagation();contextTarget={type:'wire',id:wireId};const menu=document.getElementById('contextMenu');menu.innerHTML='<div onclick="deleteSelectedWire()">✂ 删除连线</div>';menu.style.left=e.clientX+'px';menu.style.top=e.clientY+'px';menu.classList.add('show')}
+function deleteSelectedComp(){if(!contextTarget||contextTarget.type!=='comp')return;const compId=contextTarget.id;wires.filter(w=>w.fromCompId===compId||w.toCompId===compId).forEach(w=>removeWire(w.id));const idx=components.findIndex(c=>c.id===compId);if(idx!==-1){components[idx].el.remove();components.splice(idx,1)}if(selectedComp&&selectedComp.id===compId)selectedComp=null;contextTarget=null;hideContextMenu();updateHint()}
+function deleteSelectedWire(){if(!contextTarget||contextTarget.type!=='wire')return;removeWire(contextTarget.id);contextTarget=null;hideContextMenu()}
+function hideContextMenu(){document.getElementById('contextMenu').classList.remove('show')}
+document.addEventListener('click',(e)=>{if(!e.target.closest('.context-menu'))hideContextMenu();if(!e.target.closest('.pin')&&wireStart)cancelWireStart()});
+
+// ==================== 拖入 ====================
+document.querySelectorAll('.palette-item').forEach(item=>{item.addEventListener('dragstart',(e)=>{e.dataTransfer.setData('text/plain',item.getAttribute('data-type'));item.style.opacity='0.5'});item.addEventListener('dragend',(e)=>{item.style.opacity='1'});item.addEventListener('dblclick',()=>{const type=item.getAttribute('data-type'),def=COMP_DEFS[type],cr=workspaceContainer.getBoundingClientRect();createComponent(type,Math.max(0,cr.width/2+workspaceContainer.scrollLeft-def.w/2),Math.max(0,cr.height/2+workspaceContainer.scrollTop-def.h/2))})});
+workspaceContainer.addEventListener('dragover',(e)=>{e.preventDefault();e.dataTransfer.dropEffect='copy'});
+workspaceContainer.addEventListener('drop',(e)=>{e.preventDefault();const type=e.dataTransfer.getData('text/plain');if(!type||!COMP_DEFS[type])return;const cr=workspaceContainer.getBoundingClientRect(),def=COMP_DEFS[type];createComponent(type,Math.max(0,e.clientX-cr.left+workspaceContainer.scrollLeft-def.w/2),Math.max(0,e.clientY-cr.top+workspaceContainer.scrollTop-def.h/2))});
+function updateHint(){workspaceHint.style.display=components.length===0?'block':'none'}
+
+// ==================== 帮助 ====================
+function showHelp(){document.getElementById('helpOverlay').classList.add('show')}
+function hideHelp(){document.getElementById('helpOverlay').classList.remove('show')}
+
+// ==================== Blockly 积木 ====================
+const ALL_BLOCKS=[
+    {type:'on_start',message0:'🚀 程序启动时',message1:'%1',args1:[{type:'input_statement',name:'DO'}],colour:230},
+    {type:'on_sensor',message0:'📡 传感器数据更新时',message1:'%1',args1:[{type:'input_statement',name:'DO'}],colour:230},
+    {type:'on_mqtt_msg',message0:'📨 收到MQTT消息时',message1:'%1',args1:[{type:'input_statement',name:'DO'}],colour:230},
+    {type:'get_temp',message0:'温度 (°C)',output:'Number',colour:160},{type:'get_hum',message0:'湿度 (%)',output:'Number',colour:160},
+    {type:'get_light',message0:'光照 (lx)',output:'Number',colour:160},{type:'get_sound',message0:'声音 (dB)',output:'Number',colour:160},
+    {type:'get_rain',message0:'雨量',output:'Number',colour:160},{type:'get_count',message0:'计数',output:'Number',colour:160},
+    {type:'get_tag_uid',message0:'RFID标签UID',output:'String',colour:160},{type:'get_tag_name',message0:'RFID标签书名',output:'String',colour:160},
+    {type:'is_auth',message0:'标签是否合法',output:'Boolean',colour:160},
+    {type:'mqtt_pub',message0:'📤 MQTT发布 主题%1 消息%2',args0:[{type:'field_input',name:'TOPIC',text:'sensor/data'},{type:'input_value',name:'PAYLOAD',check:['String','Number']}],previousStatement:null,nextStatement:null,colour:60},
+    {type:'mqtt_sub',message0:'📥 MQTT订阅 主题%1',args0:[{type:'field_input',name:'TOPIC',text:'sensor/data'}],previousStatement:null,nextStatement:null,colour:60},
+    {type:'mqtt_topic_v',message0:'当前消息主题',output:'String',colour:160},{type:'mqtt_payload_v',message0:'当前消息内容',output:'String',colour:160},
+    {type:'lcd_show',message0:'🖥️ LCD显示 %1',args0:[{type:'input_value',name:'TEXT',check:['String','Number']}],previousStatement:null,nextStatement:null,colour:200},
+    {type:'lcd_clr',message0:'🖥️ LCD清屏',previousStatement:null,nextStatement:null,colour:200},
+    {type:'led_g',message0:'🟢 绿色LED %1',args0:[{type:'field_dropdown',name:'S',options:[['点亮','ON'],['熄灭','OFF']]}],previousStatement:null,nextStatement:null,colour:120},
+    {type:'led_r',message0:'🔴 红色LED %1',args0:[{type:'field_dropdown',name:'S',options:[['点亮','ON'],['熄灭','OFF']]}],previousStatement:null,nextStatement:null,colour:0},
+    {type:'buz',message0:'🔊 蜂鸣器 %1',args0:[{type:'field_dropdown',name:'S',options:[['鸣响','ON'],['停止','OFF']]}],previousStatement:null,nextStatement:null,colour:40},
+    {type:'buz_beep',message0:'🔊 蜂鸣器鸣响%1秒',args0:[{type:'field_number',name:'D',value:2,min:.5,max:10,precision:.5}],previousStatement:null,nextStatement:null,colour:40},
+    {type:'gate_c',message0:'🚧 闸机 %1',args0:[{type:'field_dropdown',name:'S',options:[['打开','OPEN'],['关闭','CLOSE']]}],previousStatement:null,nextStatement:null,colour:290},
+    {type:'relay_c',message0:'🔀 继电器 %1',args0:[{type:'field_dropdown',name:'S',options:[['吸合','ON'],['断开','OFF']]}],previousStatement:null,nextStatement:null,colour:70},
+    {type:'servo_set',message0:'⚙️ 舵机角度 %1',args0:[{type:'field_number',name:'ANGLE',value:90,min:0,max:180,precision:1}],previousStatement:null,nextStatement:null,colour:290},
+    {type:'wait_s',message0:'⏱ 等待%1秒',args0:[{type:'field_number',name:'D',value:1,min:.1,max:10,precision:.1}],previousStatement:null,nextStatement:null,colour:330},
+];
+Blockly.Blocks={};ALL_BLOCKS.forEach(d=>{Blockly.Blocks[d.type]={init:function(){this.jsonInit(d)}}});
+// text_join 积木块定义（支持动态增减拼接项）
+Blockly.Blocks['text_join'] = {
+  init: function() {
+    this.itemCount_ = 2;
+    this.updateShape_();
+    this.setOutput(true, 'String');
+    this.setStyle('text_blocks');
+    this.setTooltip('将多个文本或数字拼接成一段文本');
+    this.setMutator(new Blockly.Mutator(['text_create_join_item']));
+  },
+  mutationToDom: function() { var c = Blockly.utils.xml.createElement('mutation'); c.setAttribute('items', this.itemCount_); return c; },
+  domToMutation: function(xml) { this.itemCount_ = parseInt(xml.getAttribute('items'), 10) || 2; this.updateShape_(); },
+  updateShape_: function() {
+    for (var i = 0; i < this.itemCount_; i++) {
+      if (!this.getInput('ADD' + i)) {
+        var inp = this.appendValueInput('ADD' + i).setCheck(['String','Number']);
+        if (i === 0) inp.appendField('创建文本');
+      }
+    }
+    for (var i = this.itemCount_; this.getInput('ADD' + i); i++) this.removeInput('ADD' + i);
+  },
+  decompose: function(workspace) {
+    var containerBlock = workspace.newBlock('text_create_join_container');
+    containerBlock.initSvg();
+    var connection = containerBlock.getInput('STACK').connection;
+    for (var i = 0; i < this.itemCount_; i++) {
+      var itemBlock = workspace.newBlock('text_create_join_item');
+      itemBlock.initSvg();
+      connection.connect(itemBlock.previousConnection);
+      connection = itemBlock.nextConnection;
+    }
+    return containerBlock;
+  },
+  compose: function(containerBlock) {
+    var itemBlock = containerBlock.getInputTargetBlock('STACK');
+    var connections = [];
+    while (itemBlock) {
+      connections.push(itemBlock.valueConnection_);
+      itemBlock = itemBlock.nextConnection && itemBlock.nextConnection.targetBlock();
+    }
+    this.itemCount_ = Math.max(2, connections.length);
+    this.updateShape_();
+    for (var i = 0; i < this.itemCount_; i++) {
+      if (connections[i]) this.getInput('ADD' + i).connection.connect(connections[i]);
+    }
+  },
+  saveConnections: function(containerBlock) {
+    var itemBlock = containerBlock.getInputTargetBlock('STACK');
+    var i = 0;
+    while (itemBlock) {
+      var input = this.getInput('ADD' + i);
+      itemBlock.valueConnection_ = input && input.connection.targetConnection;
+      i++;
+      itemBlock = itemBlock.nextConnection && itemBlock.nextConnection.targetBlock();
+    }
+  }
+};
+// mutator 辅助积木
+Blockly.Blocks['text_create_join_container'] = {
+  init: function() {
+    this.setStyle('text_blocks');
+    this.appendDummyInput().appendField('创建文本，内容');
+    this.appendStatementInput('STACK');
+    this.setTooltip('添加、删除或重新排列文本项');
+    this.contextMenu = false;
+  }
+};
+Blockly.Blocks['text_create_join_item'] = {
+  init: function() {
+    this.setStyle('text_blocks');
+    this.appendDummyInput().appendField('文本项');
+    this.setPreviousStatement(true);
+    this.setNextStatement(true);
+    this.setTooltip('一个文本拼接项');
+    this.contextMenu = false;
+  }
+};
+
+// text 单文本积木块定义
+Blockly.Blocks['text'] = {
+  init: function() {
+    this.setStyle('text_blocks');
+    this.appendDummyInput().appendField(new Blockly.FieldTextInput('Hello'), 'TEXT');
+    this.setOutput(true, 'String');
+    this.setTooltip('输入一段文本');
+  }
+};
+Blockly.Blocks['text_equals'] = {
+  init: function() {
+    this.setStyle('text_blocks');
+    this.appendValueInput('A').setCheck('String');
+    this.appendValueInput('B').setCheck('String').appendField('=');
+    this.setOutput(true, 'Boolean');
+    this.setTooltip('比较两个文本是否相等');
+  }
+};
+
+Blockly.JavaScript={};
+Blockly.JavaScript['text'] = function(block) {
+  return [JSON.stringify(block.getFieldValue('TEXT') || ''), Blockly.JavaScript.ORDER_ATOMIC];
+};
+Blockly.JavaScript['text_equals'] = function(block) {
+  var a = Blockly.JavaScript.valueToCode(block, 'A', Blockly.JavaScript.ORDER_NONE) || "''";
+  var b = Blockly.JavaScript.valueToCode(block, 'B', Blockly.JavaScript.ORDER_NONE) || "''";
+  return [a + ' == ' + b, Blockly.JavaScript.ORDER_RELATIONAL];
+};Blockly.JavaScript['on_start']=function(b){return Blockly.JavaScript.statementToCode(b,'DO')};
+Blockly.JavaScript['on_sensor']=function(b){return Blockly.JavaScript.statementToCode(b,'DO')};
+Blockly.JavaScript['on_mqtt_msg']=function(b){return Blockly.JavaScript.statementToCode(b,'DO')};
+['get_temp','get_hum','get_light','get_sound','get_rain','get_count'].forEach(t=>{Blockly.JavaScript[t]=function(){return['0',Blockly.JavaScript.ORDER_FUNCTION_CALL]}});
+['get_tag_uid','get_tag_name'].forEach(t=>{Blockly.JavaScript[t]=function(){return["''",Blockly.JavaScript.ORDER_FUNCTION_CALL]}});
+Blockly.JavaScript['is_auth']=function(){return['true',Blockly.JavaScript.ORDER_FUNCTION_CALL]};
+Blockly.JavaScript['mqtt_pub']=function(b){const t=b.getFieldValue('TOPIC'),p=Blockly.JavaScript.valueToCode(b,'PAYLOAD',Blockly.JavaScript.ORDER_NONE)||"''";return`updateCodeOutput('MQTT发布→ '+${p});\n`};
+Blockly.JavaScript['mqtt_sub']=function(b){return`updateCodeOutput('MQTT订阅← ${b.getFieldValue('TOPIC')}');\n`};
+Blockly.JavaScript['mqtt_topic_v']=function(){return["''",Blockly.JavaScript.ORDER_FUNCTION_CALL]};
+Blockly.JavaScript['mqtt_payload_v']=function(){return["''",Blockly.JavaScript.ORDER_FUNCTION_CALL]};
+Blockly.JavaScript['lcd_show']=function(b){const t=Blockly.JavaScript.valueToCode(b,'TEXT',Blockly.JavaScript.ORDER_NONE)||"''";return`updateCodeOutput('LCD: '+${t});\n`};
+Blockly.JavaScript['lcd_clr']=function(){return`updateCodeOutput('LCD清屏');\n`};
+Blockly.JavaScript['led_g']=function(b){return`updateCodeOutput('绿灯: ${b.getFieldValue('S')==='ON'?'亮':'灭'}');\n`};
+Blockly.JavaScript['led_r']=function(b){return`updateCodeOutput('红灯: ${b.getFieldValue('S')==='ON'?'亮':'灭'}');\n`};
+Blockly.JavaScript['buz']=function(b){return`updateCodeOutput('蜂鸣器: ${b.getFieldValue('S')==='ON'?'响':'停'}');\n`};
+Blockly.JavaScript['buz_beep']=function(b){return`updateCodeOutput('蜂鸣器鸣响${b.getFieldValue('D')}秒');\n`};
+Blockly.JavaScript['gate_c']=function(b){return`updateCodeOutput('闸机: ${b.getFieldValue('S')==='OPEN'?'打开':'关闭'}');\n`};
+Blockly.JavaScript['relay_c']=function(b){return`updateCodeOutput('继电器: ${b.getFieldValue('S')==='ON'?'吸合':'断开'}');\n`};
+Blockly.JavaScript['servo_set']=function(b){return`updateCodeOutput('舵机→ ${b.getFieldValue('ANGLE')}°');\n`};
+Blockly.JavaScript['wait_s']=function(b){return`updateCodeOutput('等待${b.getFieldValue('D')}秒...');\n`};
+
+const toolboxXml=`<xml xmlns="https://developers.google.com/blockly/xml">
+<category name="📡 事件" colour="230"><block type="on_start"></block><block type="on_sensor"></block><block type="on_mqtt_msg"></block></category>
+<category name="📊 传感器数据" colour="160"><block type="get_temp"></block><block type="get_hum"></block><block type="get_light"></block><block type="get_sound"></block><block type="get_rain"></block><block type="get_count"></block></category>
+<category name="🏷 RFID" colour="160"><block type="get_tag_uid"></block><block type="get_tag_name"></block><block type="is_auth"></block></category>
+<category name="📡 MQTT通信" colour="60"><block type="mqtt_pub"><value name="PAYLOAD"><shadow type="text"><field name="TEXT">消息</field></shadow></value></block><block type="mqtt_sub"></block><block type="mqtt_topic_v"></block><block type="mqtt_payload_v"></block></category>
+<category name="🖥️ LCD" colour="200"><block type="lcd_show"><value name="TEXT"><shadow type="text"><field name="TEXT">Hello</field></shadow></value></block><block type="lcd_clr"></block></category>
+<category name="💡 指示灯" colour="60"><block type="led_g"></block><block type="led_r"></block></category>
+<category name="🔊 蜂鸣器" colour="40"><block type="buz"></block><block type="buz_beep"></block></category>
+<category name="⚡ 执行器" colour="290"><block type="gate_c"></block><block type="relay_c"></block><block type="servo_set"></block></category>
+<category name="⏱ 控制" colour="330"><block type="wait_s"></block></category>
+<category name="📐 逻辑" colour="210"><block type="controls_if"></block><block type="logic_compare"></block><block type="logic_operation"></block><block type="logic_boolean"></block></category>
+<category name="📝 文本" colour="160"><block type="text"></block><block type="text_equals"></block><block type="text_join"></block></category>
+<category name="🔢 数学" colour="230"><block type="math_number"></block><block type="math_arithmetic"></block></category>
+</xml>`;
+
+function initBlockly(){blocklyWorkspace=Blockly.inject('blocklyArea',{toolbox:toolboxXml,scrollbars:true,trashcan:true,zoom:{controls:true,wheel:true,startScale:.9,maxScale:1.5,minScale:.5},grid:{spacing:20,length:3,colour:'#ccc',snap:true},media:'https://unpkg.com/blockly@9.3.2/media/'})}
+
+// ==================== 运行 & 日志 ====================
+function updateCodeOutput(msg){const el=document.getElementById('codeOutput'),lines=el.textContent.split('\n').filter(l=>l.trim()&&!l.startsWith('//'));lines.push(`[${new Date().toLocaleTimeString()}] ${msg}`);if(lines.length>12)lines.splice(0,lines.length-12);el.innerHTML='<span class="label">// 运行日志</span>'+lines.join('\n');el.scrollTop=el.scrollHeight}
+async function runProgram(){if(isRunning)return;const btn=document.getElementById('btnRun'),btnStop=document.getElementById('btnStop');const code=Blockly.JavaScript.workspaceToCode(blocklyWorkspace);document.getElementById('codeOutput').innerHTML='<span class="label">// 生成的代码</span>'+(code||'// 无代码');if(!code.trim())return;isRunning=true;btn.classList.add('running');btn.textContent='⏳ 运行中...';btnStop.style.display='';while(isRunning){try{await eval('(async function(){\n'+code+'\n})()');updateCodeOutput('--- 新一轮循环 ---')}catch(e){updateCodeOutput('❌ 错误: '+e.message);break}await new Promise(r=>setTimeout(r,1500))}btn.classList.remove('running');btn.textContent='▶ 运行程序';btnStop.style.display='none'}
+function stopProgram(){const btn=document.getElementById('btnRun');isRunning=false;btn.classList.remove('running');btn.textContent='▶ 运行程序';document.getElementById('btnStop').style.display='none';updateCodeOutput('⏹ 程序已停止')}
+
+// ==================== 面板缩放 ====================
+function initResize(){const panel=document.getElementById('codePanel'),handle=document.getElementById('resizeHandle');let sx,sw;handle.addEventListener('mousedown',function(e){e.preventDefault();sx=e.clientX;sw=panel.offsetWidth;document.body.style.cursor='ew-resize';function mv(ev){const w=Math.min(650,Math.max(250,sw+sx-ev.clientX));panel.style.width=w+'px';panel.style.flexShrink='0';if(blocklyWorkspace)Blockly.svgResize(blocklyWorkspace)}function up(){document.body.style.cursor='';document.removeEventListener('mousemove',mv);document.removeEventListener('mouseup',up)}document.addEventListener('mousemove',mv);document.addEventListener('mouseup',up)})}
+function initVResize(){const handle=document.getElementById('vResizeHandle'),output=document.getElementById('codeOutput');let dragging=false,startY,startHeight;output.style.height='100px';handle.addEventListener('mousedown',function(e){e.preventDefault();dragging=true;startY=e.clientY;startHeight=output.offsetHeight;handle.classList.add('active');document.body.style.cursor='row-resize';document.body.style.userSelect='none'});document.addEventListener('mousemove',function(e){if(!dragging)return;const h=Math.max(40,Math.min(500,startHeight+startY-e.clientY));output.style.height=h+'px';if(blocklyWorkspace)Blockly.svgResize(blocklyWorkspace)});document.addEventListener('mouseup',function(){if(!dragging)return;dragging=false;handle.classList.remove('active');document.body.style.cursor='';document.body.style.userSelect='';if(blocklyWorkspace)Blockly.svgResize(blocklyWorkspace)})}
+
+// ==================== 初始化 ====================
+function init(){initBlockly();initResize();initVResize();updateHint();document.getElementById('btnRun').addEventListener('click',runProgram);setTimeout(()=>{workspaceContainer.scrollTo({left:50,top:150,behavior:'smooth'})},300)}
+window.addEventListener('resize',()=>{if(blocklyWorkspace)Blockly.svgResize(blocklyWorkspace)});
+init();
+</script>
+<script src="iot-chatbot.js"></script>
+</body>
+</html>
