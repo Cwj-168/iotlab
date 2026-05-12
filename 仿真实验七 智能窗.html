@@ -1610,67 +1610,44 @@ function initBlockly() {
         grid: { spacing: 20, length: 3, colour: '#ccc', snap: true },
         media: 'https://unpkg.com/blockly@9.3.2/media/',
     });
-    // 加载板A示例 → 保存为wsStateA
+    // 加载板A示例
     loadDemoToWorkspace(loadDemoA());
     wsStateA = Blockly.serialization.workspaces.save(blocklyWorkspace);
     blocklyWorkspace.clear();
-    // 加载板B示例 → 保存为wsStateB
+    // 加载板B示例
     loadDemoToWorkspace(loadDemoB());
     wsStateB = Blockly.serialization.workspaces.save(blocklyWorkspace);
-    // 恢复板A（默认显示）
+    // 直接恢复板A示例（不clear再load，避免二次序列化丢数据）
     blocklyWorkspace.clear();
-    Blockly.serialization.workspaces.load(wsStateA, blocklyWorkspace);
-}
-
-function loadDemoToWorkspace(xml) {
     try {
-        if (xml.indexOf('<xml') !== 0) {
-            xml = '<xml xmlns="https://developers.google.com/blockly/xml">' + xml + '</xml>';
-        }
-        var textToDom = (Blockly.utils && Blockly.utils.xml && Blockly.utils.xml.textToDom) || Blockly.Xml.textToDom;
-        var dom = textToDom(xml);
-        Blockly.Xml.domToWorkspace(dom, blocklyWorkspace);
-        return true;
+        Blockly.serialization.workspaces.load(wsStateA, blocklyWorkspace);
     } catch(e) {
-        updateCodeOutput('[积木加载错误] ' + e.message);
-        return false;
+        // 如果load失败，重新直接加载demoA
+        loadDemoToWorkspace(loadDemoA());
     }
-}
-
-function loadDemoA() {
-    var xml = '<xml xmlns="https://developers.google.com/blockly/xml"><block type="on_program_start_a" x="20" y="20"><statement name="DO"><block type="wifi_connect_a"><field name="SSID">IoT-Network</field><field name="PASS">12345678</field><next><block type="mqtt_connect_a"><field name="BROKER">mqtt://broker.local</field><next><block type="mqtt_subscribe_a"><field name="TOPIC">window/mode</field><next><block type="mqtt_subscribe_a"><field name="TOPIC">window/command</field></block></next></block></next></block></next></block></statement></block><block type="on_temp_update" x="20" y="200"><statement name="DO"><block type="lcd_print_a"><value name="TEXT"><block type="get_temperature"></block></value><next><block type="mqtt_publish_a"><field name="TOPIC">sensor/temperature</field><value name="PAYLOAD"><block type="get_temperature"></block></value><next><block type="controls_if"><mutation else="1"></mutation><value name="IF0"><block type="logic_compare"><field name="OP">GT</field><value name="A"><block type="get_temperature"></block></value><value name="B"><block type="math_number"><field name="NUM">30</field></block></value></block></value><statement name="DO0"><block type="servo_set"><field name="ANGLE">90</field><next><block type="lcd_print_a"><value name="TEXT"><shadow type="text"><field name="TEXT">温度过高,开窗</field></shadow></value></block></next></block></statement><statement name="ELSE"><block type="servo_set"><field name="ANGLE">0</field><next><block type="lcd_print_a"><value name="TEXT"><shadow type="text"><field name="TEXT">温度正常,关窗</field></shadow></value></block></next></block></statement></block></next></block></next></block></statement></block><block type="on_mqtt_message_a" x="20" y="420"><statement name="DO"><block type="controls_if"><mutation elseif="1"></mutation><value name="IF0"><block type="text_equals"><value name="A"><block type="mqtt_topic_a"></block></value><value name="B"><shadow type="text"><field name="TEXT">window/mode</field></shadow></value></block></value><statement name="DO0"><block type="lcd_print_a"><value name="TEXT"><block type="mqtt_payload_a"></block></value></block></statement><value name="IF1"><block type="text_equals"><value name="A"><block type="mqtt_topic_a"></block></value><value name="B"><shadow type="text"><field name="TEXT">window/command</field></shadow></value></block></value><statement name="DO1"><block type="controls_if"><mutation else="1"></mutation><value name="IF0"><block type="text_equals"><value name="A"><block type="mqtt_payload_a"></block></value><value name="B"><shadow type="text"><field name="TEXT">open</field></shadow></value></block></value><statement name="DO0"><block type="servo_set"><field name="ANGLE">90</field><next><block type="lcd_print_a"><value name="TEXT"><shadow type="text"><field name="TEXT">收到开窗指令</field></shadow></value></block></next></block></statement><statement name="ELSE"><block type="servo_set"><field name="ANGLE">0</field><next><block type="lcd_print_a"><value name="TEXT"><shadow type="text"><field name="TEXT">收到关窗指令</field></shadow></value></block></next></block></statement></block></statement></block></statement></block></xml>';
-    Blockly.Xml.domToWorkspace(Blockly.utils.xml.textToDom(xml), blocklyWorkspace);
-}
-
-function loadDemoB() {
-    var xml = '<xml xmlns="https://developers.google.com/blockly/xml"><block type="on_program_start_b" x="20" y="20"><statement name="DO"><block type="wifi_connect_b"><field name="SSID">IoT-Network</field><field name="PASS">12345678</field><next><block type="mqtt_connect_b"><field name="BROKER">mqtt://broker.local</field><next><block type="mqtt_subscribe_b"><field name="TOPIC">sensor/temperature</field></block></next></block></next></block></statement></block><block type="on_button_press" x="20" y="180"><statement name="DO"><block type="lcd_print_b"><value name="TEXT"><block type="text_join"><mutation items="2"></mutation><value name="ADD0"><block type="text"><field name="TEXT">按钮:</field></block></value><value name="ADD1"><block type="get_button"></block></value></block></value><next><block type="controls_if"><mutation elseif="2" else="1"></mutation><value name="IF0"><block type="text_equals"><value name="A"><block type="get_button"></block></value><value name="B"><shadow type="text"><field name="TEXT">manual</field></shadow></value></block></value><statement name="DO0"><block type="mqtt_publish_b"><field name="TOPIC">window/mode</field><value name="PAYLOAD"><shadow type="text"><field name="TEXT">manual</field></shadow></value><next><block type="lcd_print_b"><value name="TEXT"><shadow type="text"><field name="TEXT">已切换:手动模式</field></shadow></value></block></next></block></statement><value name="IF1"><block type="text_equals"><value name="A"><block type="get_button"></block></value><value name="B"><shadow type="text"><field name="TEXT">auto</field></shadow></value></block></value><statement name="DO1"><block type="mqtt_publish_b"><field name="TOPIC">window/mode</field><value name="PAYLOAD"><shadow type="text"><field name="TEXT">auto</field></shadow></value><next><block type="lcd_print_b"><value name="TEXT"><shadow type="text"><field name="TEXT">已切换:自动模式</field></shadow></value></block></next></block></statement><value name="IF2"><block type="text_equals"><value name="A"><block type="get_button"></block></value><value name="B"><shadow type="text"><field name="TEXT">open</field></shadow></value></block></value><statement name="DO2"><block type="mqtt_publish_b"><field name="TOPIC">window/command</field><value name="PAYLOAD"><shadow type="text"><field name="TEXT">open</field></shadow></value><next><block type="lcd_print_b"><value name="TEXT"><shadow type="text"><field name="TEXT">已发送开窗指令</field></shadow></value></block></next></block></statement><statement name="ELSE"><block type="mqtt_publish_b"><field name="TOPIC">window/command</field><value name="PAYLOAD"><shadow type="text"><field name="TEXT">close</field></shadow></value><next><block type="lcd_print_b"><value name="TEXT"><shadow type="text"><field name="TEXT">已发送关窗指令</field></shadow></value></block></next></block></statement></block></next></block></statement></block><block type="on_mqtt_message_b" x="20" y="420"><statement name="DO"><block type="controls_if"><mutation else="0"></mutation><value name="IF0"><block type="text_equals"><value name="A"><block type="mqtt_topic_b"></block></value><value name="B"><shadow type="text"><field name="TEXT">sensor/temperature</field></shadow></value></block></value><statement name="DO0"><block type="lcd_print_b"><value name="TEXT"><block type="text_join"><mutation items="2"></mutation><value name="ADD0"><block type="text"><field name="TEXT">温度:</field></block></value><value name="ADD1"><block type="mqtt_payload_b"></block></value></block></value></block></statement></block></statement></block></xml>';
-    Blockly.Xml.domToWorkspace(Blockly.utils.xml.textToDom(xml), blocklyWorkspace);
+    // 缩放以适应
+    setTimeout(function(){ blocklyWorkspace.zoomToFit(); }, 300);
 }
 
 function loadDemoToWorkspace(xml) {
+    var statusEl = document.getElementById('mqttLiveStatus');
     try {
         if (xml.indexOf('<xml') !== 0) {
             xml = '<xml xmlns="https://developers.google.com/blockly/xml">' + xml + '</xml>';
         }
-        var textToDom = (Blockly.utils && Blockly.utils.xml && Blockly.utils.xml.textToDom) || Blockly.Xml.textToDom;
-        var dom = textToDom(xml);
+        var dom = Blockly.Xml.textToDom(xml);
         Blockly.Xml.domToWorkspace(dom, blocklyWorkspace);
+        if (statusEl) { statusEl.textContent = '✅ 积木加载成功'; statusEl.style.color = '#2ecc71'; }
         return true;
     } catch(e) {
-        updateCodeOutput('[积木加载错误] ' + e.message);
+        if (statusEl) { statusEl.textContent = '❌ 积木加载失败: ' + e.message; statusEl.style.color = '#e74c3c'; }
         return false;
     }
 }
 
 function loadDemoA() {
     var xml = ''
-    +'<block type="on_program_start_a" x="20" y="20"><statement name="DO">'
-    +'<block type="wifi_connect_a"><field name="SSID">IoT-Network</field><field name="PASS">12345678</field><next>'
-    +'<block type="mqtt_connect_a"><field name="BROKER">mqtt://broker.local</field><next>'
-    +'<block type="mqtt_subscribe_a"><field name="TOPIC">window/mode</field><next>'
-    +'<block type="mqtt_subscribe_a"><field name="TOPIC">window/command</field></block>'
-    +'</next></block></next></block></next></block></statement></block>'
-    +'<block type="on_temp_update" x="20" y="200"><statement name="DO">'
+    +'<block type="on_temp_update" x="20" y="20"><statement name="DO">'
     +'<block type="lcd_print_a"><value name="TEXT"><block type="get_temperature"></block></value><next>'
     +'<block type="mqtt_publish_a"><field name="TOPIC">sensor/temperature</field>'
     +'<value name="PAYLOAD"><block type="get_temperature"></block></value><next>'
@@ -1685,37 +1662,15 @@ function loadDemoA() {
     +'<block type="servo_set"><field name="ANGLE">0</field><next>'
     +'<block type="lcd_print_a"><value name="TEXT"><shadow type="text"><field name="TEXT">温度正常,关窗</field></shadow></value></block>'
     +'</next></block></statement></block></next></block></next></block></statement></block>'
-    +'<block type="on_mqtt_message_a" x="20" y="400"><statement name="DO">'
-    +'<block type="controls_if"><mutation elseif="1"></mutation>'
-    +'<value name="IF0"><block type="text_equals"><value name="A"><block type="mqtt_topic_a"></block></value>'
-    +'<value name="B"><shadow type="text"><field name="TEXT">window/mode</field></shadow></value></block></value>'
-    +'<statement name="DO0"><block type="lcd_print_a"><value name="TEXT"><block type="mqtt_payload_a"></block></value></block></statement>'
-    +'<value name="IF1"><block type="text_equals"><value name="A"><block type="mqtt_topic_a"></block></value>'
-    +'<value name="B"><shadow type="text"><field name="TEXT">window/command</field></shadow></value></block></value>'
-    +'<statement name="DO1"><block type="controls_if"><mutation else="1"></mutation>'
-    +'<value name="IF0"><block type="text_equals"><value name="A"><block type="mqtt_payload_a"></block></value>'
-    +'<value name="B"><shadow type="text"><field name="TEXT">open</field></shadow></value></block></value>'
-    +'<statement name="DO0"><block type="servo_set"><field name="ANGLE">90</field><next>'
-    +'<block type="lcd_print_a"><value name="TEXT"><shadow type="text"><field name="TEXT">收到开窗指令</field></shadow></value></block>'
-    +'</next></block></statement><statement name="ELSE">'
-    +'<block type="servo_set"><field name="ANGLE">0</field><next>'
-    +'<block type="lcd_print_a"><value name="TEXT"><shadow type="text"><field name="TEXT">收到关窗指令</field></shadow></value></block>'
-    +'</next></block></statement></block></statement></block></statement></block>'
     +'';
-    Blockly.Xml.domToWorkspace(Blockly.utils.xml.textToDom(xml), blocklyWorkspace);
+    return xml;
 }
 
 function loadDemoB() {
-    var xml = '<block type="on_program_start_b" x="20" y="20"><statement name="DO">'
-    +'<block type="wifi_connect_b"><field name="SSID">IoT-Network</field><field name="PASS">12345678</field></block>'
-    +'<block type="mqtt_connect_b"><field name="BROKER">mqtt://broker.local</field><next>'
-    +'<block type="mqtt_subscribe_b"><field name="TOPIC">sensor/temperature</field></block>'
-    +'</next></block></statement></block>'
-    +'<block type="on_button_press" x="20" y="180"><statement name="DO">'
-    +'<block type="lcd_print_b"><value name="TEXT"><block type="text_join"><mutation items="2"></mutation>'
-    +'<value name="ADD0"><block type="text"><field name="TEXT">按钮:</field></block></value>'
-    +'<value name="ADD1"><block type="get_button"></block></value>'
-    +'</block></value><next><block type="controls_if"><mutation elseif="2" else="1"></mutation>'
+    var xml = ''
+    +'<block type="on_button_press" x="20" y="20"><statement name="DO">'
+    +'<block type="lcd_print_b"><value name="TEXT"><block type="get_button"></block></value><next>'
+    +'<block type="controls_if"><mutation elseif="2" else="1"></mutation>'
     +'<value name="IF0"><block type="text_equals"><value name="A"><block type="get_button"></block></value>'
     +'<value name="B"><shadow type="text"><field name="TEXT">manual</field></shadow></value></block></value>'
     +'<statement name="DO0"><block type="mqtt_publish_b"><field name="TOPIC">window/mode</field>'
@@ -1738,16 +1693,8 @@ function loadDemoB() {
     +'<value name="PAYLOAD"><shadow type="text"><field name="TEXT">close</field></shadow></value><next>'
     +'<block type="lcd_print_b"><value name="TEXT"><shadow type="text"><field name="TEXT">已发送关窗指令</field></shadow></value></block>'
     +'</next></block></statement></block></next></block></statement></block>'
-    +'<block type="on_mqtt_message_b" x="20" y="420"><statement name="DO">'
-    +'<block type="controls_if"><mutation else="0"></mutation>'
-    +'<value name="IF0"><block type="text_equals"><value name="A"><block type="mqtt_topic_b"></block></value>'
-    +'<value name="B"><shadow type="text"><field name="TEXT">sensor/temperature</field></shadow></value></block></value>'
-    +'<statement name="DO0"><block type="lcd_print_b"><value name="TEXT"><block type="text_join"><mutation items="2"></mutation>'
-    +'<value name="ADD0"><block type="text"><field name="TEXT">温度:</field></block></value>'
-    +'<value name="ADD1"><block type="mqtt_payload_b"></block></value>'
-    +'</block></value></block></statement></block></statement></block>'
     +'';
-    Blockly.Xml.domToWorkspace(Blockly.utils.xml.textToDom(xml), blocklyWorkspace);
+    return xml;
 }
 
 // ==================== 运行程序 ====================
