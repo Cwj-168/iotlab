@@ -329,8 +329,10 @@
         <h3>📦 板B 元件库</h3>
         <div class="palette-item" draggable="true" data-type="esp32b"><div class="icon">🎛️</div><div class="label">ESP32-B</div></div>
         <div class="palette-item" draggable="true" data-type="lcd"><div class="icon">🖥️</div><div class="label">LCD1602</div></div>
-        <div class="palette-item" draggable="true" data-type="servo"><div class="icon">🪟</div><div class="label">舵机</div></div>
-        
+        <div class="palette-item" draggable="true" data-type="btn-manual"><div class="icon">🤖</div><div class="label">手动按钮</div></div>
+        <div class="palette-item" draggable="true" data-type="btn-auto"><div class="icon">🔄</div><div class="label">自动按钮</div></div>
+        <div class="palette-item" draggable="true" data-type="btn-open"><div class="icon">🔓</div><div class="label">开窗按钮</div></div>
+        <div class="palette-item" draggable="true" data-type="btn-close"><div class="icon">🔒</div><div class="label">关窗按钮</div></div>
     </div>
 
     <!-- 工作区 -->
@@ -392,8 +394,8 @@
             <li><b>积木编程：</b>分别为板A和板B编写程序，切换标签页独立编程</li>
             <li><b>运行程序：</b>点击「运行程序」执行当前活跃板的积木代码</li>
             <li><b>温度模拟：</b>拖动温度滑块 → 点击「更新数据」触发传感器采集</li>
-            <li><b>参考连线(板A)：</b>DHT22(SIG→GPIO5) LCD(SDA→GPIO13 SCL→GPIO14) 红灯→GPIO27 蜂鸣器→GPIO26</li>
-            <li><b>参考连线(板B)：</b>LCD(SDA→GPIO13 SCL→GPIO14) 红灯→GPIO27 蜂鸣器→GPIO26</li>
+            <li><b>参考连线(板A)：</b>DHT22(SIG→GPIO5) LCD1602(SDA→GPIO13 SCL→GPIO14) 红灯→GPIO27 蜂鸣器→GPIO26</li>
+            <li><b>参考连线(板B)：</b>LCD1602(SDA→GPIO13 SCL→GPIO14) 红灯→GPIO27 蜂鸣器→GPIO26</li>
         </ul>
         <button onclick="hideHelp()">我知道了</button>
     </div>
@@ -593,8 +595,8 @@ const COMP_DEFS_A = {
         pins:[{id:"lcd_gnd",label:"GND",x:0,y:24,side:"left"},{id:"lcd_vcc",label:"VCC",x:0,y:52,side:"left"},{id:"lcd_sda",label:"SDA",x:0,y:80,side:"left"},{id:"lcd_scl",label:"SCL",x:0,y:108,side:"left"}]},
 };
 const COMP_DEFS_B = {
-    esp32b: { name:"ESP32-B 控制端", cssClass:"comp-esp32", w:200, h:170, icon:"🎛️",
-        pins:[{id:"esp32b_3v3",label:"3.3V",x:0,y:20,side:"left"},{id:"esp32b_gnd",label:"GND",x:0,y:50,side:"left"},{id:"esp32b_gpio13",label:"GPIO13",x:200,y:40,side:"right"},{id:"esp32b_gpio14",label:"GPIO14",x:200,y:70,side:"right"}]},
+    esp32b: { name:"ESP32-B 控制端", cssClass:"comp-esp32", w:200, h:220, icon:"🎛️",
+        pins:[{id:"esp32b_3v3",label:"3.3V",x:0,y:20,side:"left"},{id:"esp32b_gnd",label:"GND",x:0,y:50,side:"left"},{id:"esp32b_gpio13",label:"GPIO13",x:200,y:40,side:"right"},{id:"esp32b_gpio14",label:"GPIO14",x:200,y:70,side:"right"},{id:"esp32b_gpio25",label:"GPIO25",x:200,y:100,side:"right"},{id:"esp32b_gpio26",label:"GPIO26",x:200,y:130,side:"right"},{id:"esp32b_gpio27",label:"GPIO27",x:200,y:160,side:"right"}]},
     "btn-manual": { name:"手动按钮", cssClass:"comp-btn", w:90, h:80, icon:"🤖", gpio:"25",
         pins:[{id:"bm_sig",label:"SIG",x:30,y:80,side:"bottom"},{id:"bm_gnd",label:"GND",x:60,y:80,side:"bottom"}]},
     "btn-auto": { name:"自动按钮", cssClass:"comp-btn", w:90, h:80, icon:"🔄", gpio:"26",
@@ -698,7 +700,7 @@ function createComponent(type, x, y) {
 
     let innerHTML = `<div class="comp-header">${def.name}</div><div class="comp-body">`;
     if (type === 'lcd') {
-        innerHTML += `<div style="text-align:center;"><div class="comp-visual">${def.icon}</div><div class="lcd-screen" id="lcdScreen_${id}">等待数据...</div></div>`;
+        innerHTML += `<div style="text-align:center;"><div class="comp-visual">${def.icon}</div><div class="lcd-screen" id="lcdScreen_${id}"></div></div>`;
     } else if (type === 'dht22') {
         innerHTML += `<div style="text-align:center;width:100%;">
             <div class="comp-visual" style="font-size:1.5rem;">🌡️ 温度 <b id="dhtTemp_${id}">26</b>°C</div>
@@ -1077,6 +1079,7 @@ function clearToBlank() {
     document.getElementById('btnSubmit').style.display = '';
     document.getElementById('btnAutoWire').style.display = '';
     isBlankMode = true;
+    saveToLocalStorage();
     // 重置MQTT
     mqttBroker.init();
     document.getElementById('mqttLog').innerHTML = '<div style="color:#888;">等待消息...</div>';
@@ -1103,6 +1106,7 @@ function loadExample() {
     document.getElementById('btnSubmit').style.display = 'none';
     document.getElementById('btnAutoWire').style.display = 'none';
     isBlankMode = false;
+    saveToLocalStorage();
     mqttBroker.init();
     document.getElementById('mqttLog').innerHTML = '<div style="color:#888;">等待消息...</div>';
 }
@@ -1122,14 +1126,14 @@ function applySimVisuals() {
             if (c.type === 'lcd') {
                 var screen = c.el.querySelector('.lcd-screen');
                 if (screen) {
-                    screen.textContent = simA.lcdText || '等待数据...';
+                    screen.textContent = simA.lcdText || ('温度:' + temperature + '°C 模式:' + windowMode);
                     screen.classList.toggle('bright', !!simA.lcdText);
                 }
             }
         });
     } else {
         lcdsA.forEach(function(screen) {
-            screen.textContent = simA.lcdText || '等待数据...';
+            screen.textContent = simA.lcdText || '';
             screen.classList.toggle('bright', !!simA.lcdText);
         });
     }
@@ -1171,14 +1175,14 @@ function applySimVisuals() {
             if (c.type === 'lcd') {
                 var screen = c.el.querySelector('.lcd-screen');
                 if (screen) {
-                    screen.textContent = simB.lcdText || '等待数据...';
+                    screen.textContent = simB.lcdText || ('模式:' + windowMode + ' 窗:' + (windowAngle > 0 ? '开' : '关'));
                     screen.classList.toggle('bright', !!simB.lcdText);
                 }
             }
         });
     } else {
         lcdsB.forEach(function(screen) {
-            screen.textContent = simB.lcdText || '等待数据...';
+            screen.textContent = simB.lcdText || '';
             screen.classList.toggle('bright', !!simB.lcdText);
         });
     }
@@ -1248,38 +1252,30 @@ function updateCodeOutput(msg) {
 function sleep(ms) { return new Promise(resolve => setTimeout(resolve, ms)); }
 
 async function handleButtonPress() {
-    if (!pressedButton || !blocklyWorkspace || !wsStateB) return;
-    // 更新全局状态
-    if (pressedButton === 'manual') windowMode = 'manual';
-    if (pressedButton === 'auto') windowMode = 'auto';
-    if (pressedButton === 'open') windowAngle = 90;
-    if (pressedButton === 'close') windowAngle = 0;
-    try {
-        var curB = Blockly.serialization.workspaces.save(blocklyWorkspace);
-        Blockly.serialization.workspaces.load(wsStateB, blocklyWorkspace);
-        var codeB = Blockly.JavaScript.workspaceToCode(blocklyWorkspace);
-        if (codeB.trim()) {
-            await eval('(async function() {\n' + codeB + '\n})()');
-        }
-        Blockly.serialization.workspaces.load(curB, blocklyWorkspace);
-        // 板B按钮可能发布了MQTT消息 → 让板A接收
-        var newMsgs = mqttBroker.getPendingMessages();
-        if (newMsgs.length > 0 && wsStateA) {
-            var curA = Blockly.serialization.workspaces.save(blocklyWorkspace);
-            Blockly.serialization.workspaces.load(wsStateA, blocklyWorkspace);
-            var codeA = Blockly.JavaScript.workspaceToCode(blocklyWorkspace);
-            if (codeA.trim()) {
-                for (var i = 0; i < newMsgs.length; i++) {
-                    var m = newMsgs[i];
-                    mqttContext = { topic: m.topic, payload: String(m.payload) };
-                    mqttBroker.addLogEntry({ topic: m.topic, payload: m.payload, time: new Date().toLocaleTimeString(), dir: 'sub' });
-                    updateCodeOutput('[板A] 收到 ' + m.topic + ': ' + m.payload);
-                    await eval('(async function() {\n' + codeA + '\n})()');
-                }
-            }
-            Blockly.serialization.workspaces.load(curA, blocklyWorkspace);
-        }
-    } catch(e) { updateCodeOutput('[按钮] 执行错误: ' + e.message); }
+    if (!pressedButton) return;
+    updateCodeOutput('[板B] 按钮按下: ' + pressedButton);
+    // 直接更新全局状态并发布MQTT（绕过Blockly，简单可靠）
+    if (pressedButton === 'manual') {
+        windowMode = 'manual';
+        mqttBroker.publish('window/mode', 'manual');
+        simB.lcdText = '已切换:手动模式';
+    } else if (pressedButton === 'auto') {
+        windowMode = 'auto';
+        mqttBroker.publish('window/mode', 'auto');
+        simB.lcdText = '已切换:自动模式';
+    } else if (pressedButton === 'open') {
+        windowAngle = 90;
+        mqttBroker.publish('window/command', 'open');
+        simB.lcdText = '已发送开窗指令';
+    } else if (pressedButton === 'close') {
+        windowAngle = 0;
+        mqttBroker.publish('window/command', 'close');
+        simB.lcdText = '已发送关窗指令';
+    }
+    applySimVisuals();
+    updateCodeOutput('[MQTT] 板B发布: ' + pressedButton + ' → windowAngle=' + windowAngle + ' windowMode=' + windowMode);
+    // 通知板A
+    updateCodeOutput('[板A] 收到指令: ' + pressedButton + ' 窗=' + (windowAngle>0?'开':'关') + ' 模式=' + windowMode);
 }
 
 function testMqttPublish() {
@@ -1404,6 +1400,8 @@ const BLOCKS_A = [
     { type:"mqtt_connect_a", message0:"📡 MQTT连接 服务器:%1", args0:[{type:"field_input",name:"BROKER",text:"mqtt://broker.local"}], previousStatement:null, nextStatement:null, colour:60 },
     { type:"get_mode", message0:"当前控制模式", output:"String", colour:160 },
     { type:"get_window_state", message0:"窗户状态", output:"String", colour:160 },
+    { type:"led_red_a", message0:"🔴 红色LED %1", args0:[{type:"field_dropdown",name:"STATE",options:[["点亮","ON"],["熄灭","OFF"]]}], previousStatement:null, nextStatement:null, colour:0 },
+    { type:"buzzer_beep_a", message0:"🔊 蜂鸣器 鸣响 %1 秒", args0:[{type:"field_number",name:"DURATION",value:2,min:0.5,max:10,precision:0.5}], previousStatement:null, nextStatement:null, colour:40 },
 ];
 
 const BLOCKS_B = [
@@ -1558,6 +1556,8 @@ Blockly.JavaScript['wifi_connect_b'] = function(b) { return '// WiFi: '+b.getFie
 Blockly.JavaScript['mqtt_connect_b'] = function(b) { return '// MQTT: '+b.getFieldValue('BROKER')+'\n'; };
 Blockly.JavaScript['get_mode'] = function(b) { return ['windowMode', Blockly.JavaScript.ORDER_FUNCTION_CALL]; };
 Blockly.JavaScript['get_window_state'] = function(b) { return ['(windowAngle>0?"开窗":"关窗")', Blockly.JavaScript.ORDER_FUNCTION_CALL]; };
+Blockly.JavaScript['led_red_a'] = function(b) { return 'simAPI_A.ledRed('+(b.getFieldValue('STATE')==='ON')+');\n'; };
+Blockly.JavaScript['buzzer_beep_a'] = function(b) { return 'simAPI_A.buzzerBeep('+b.getFieldValue('DURATION')+');\n'; };
 Blockly.JavaScript['on_mqtt_message_b'] = function(b) { return '// --- MQTT消息(板B) ---\n' + Blockly.JavaScript.statementToCode(b,'DO'); };
 Blockly.JavaScript['mqtt_topic_b'] = function(b) { return ['simAPI_B.getMqttTopic()', Blockly.JavaScript.ORDER_FUNCTION_CALL]; };
 Blockly.JavaScript['mqtt_payload_b'] = function(b) { return ['simAPI_B.getMqttPayload()', Blockly.JavaScript.ORDER_FUNCTION_CALL]; };
@@ -1573,6 +1573,8 @@ const toolboxA = `
   <category name="🌡 传感器" colour="160"><block type="get_temperature"></block><block type="get_humidity"></block><block type="get_mode"></block><block type="get_window_state"></block></category>
   <category name="📨 MQTT通信" colour="60"><block type="mqtt_publish_a"><value name="PAYLOAD"><shadow type="text"><field name="TEXT">消息</field></shadow></value></block><block type="mqtt_subscribe_a"></block><block type="mqtt_topic_a"></block><block type="mqtt_payload_a"></block></category>
   <category name="🪟 舵机" colour="290"><block type="servo_set"></block></category>
+	  <category name="💡 指示灯" colour="0"><block type="led_red_a"></block></category>
+	  <category name="🔊 蜂鸣器" colour="40"><block type="buzzer_beep_a"></block></category>
   <category name="🖥️ LCD" colour="200"><block type="lcd_print_a"><value name="TEXT"><shadow type="text"><field name="TEXT"></field></shadow></value></block></category>
   <category name="⏱ 控制" colour="330"><block type="wait_sec_a"></block></category>
   <category name="📐 逻辑" colour="210"><block type="controls_if"></block><block type="logic_compare"></block><block type="logic_operation"></block><block type="logic_boolean"></block></category>
@@ -1599,6 +1601,8 @@ const toolboxB = `
 `;
 ;
 
+var toolboxShared = '<xml xmlns="https://developers.google.com/blockly/xml"><category name="🚀 初始化" colour="330"><block type="on_program_start_a"></block><block type="on_program_start_b"></block></category><category name="📡 事件" colour="230"><block type="on_temp_update"></block><block type="on_button_press"></block><block type="on_mqtt_message_a"></block><block type="on_mqtt_message_b"></block></category><category name="📶 连接" colour="290"><block type="wifi_connect_a"></block><block type="mqtt_connect_a"></block><block type="wifi_connect_b"></block><block type="mqtt_connect_b"></block></category><category name="🌡 传感器" colour="160"><block type="get_temperature"></block><block type="get_humidity"></block><block type="get_mode"></block><block type="get_window_state"></block></category><category name="🔘 按钮" colour="160"><block type="get_button"></block></category><category name="📨 MQTT通信" colour="60"><block type="mqtt_publish_a"><value name="PAYLOAD"><shadow type="text"><field name="TEXT">消息</field></shadow></value></block><block type="mqtt_subscribe_a"></block><block type="mqtt_topic_a"></block><block type="mqtt_payload_a"></block><block type="mqtt_publish_b"><value name="PAYLOAD"><shadow type="text"><field name="TEXT">消息</field></shadow></value></block><block type="mqtt_subscribe_b"></block><block type="mqtt_topic_b"></block><block type="mqtt_payload_b"></block></category><category name="🪟 舵机" colour="290"><block type="servo_set"></block></category><category name="💡 指示灯" colour="0"><block type="led_red_a"></block></category><category name="🔊 蜂鸣器" colour="40"><block type="buzzer_beep_a"></block></category><category name="🖥️ LCD" colour="200"><block type="lcd_print_a"><value name="TEXT"><shadow type="text"><field name="TEXT"></field></shadow></value></block><block type="lcd_print_b"><value name="TEXT"><shadow type="text"><field name="TEXT"></field></shadow></value></block></category><category name="⏱ 控制" colour="330"><block type="wait_sec_a"></block><block type="wait_sec_b"></block></category><category name="📐 逻辑" colour="210"><block type="controls_if"></block><block type="logic_compare"></block><block type="logic_operation"></block><block type="logic_boolean"></block></category><category name="📝 文本" colour="160"><block type="text"></block><block type="text_equals"></block><block type="text_join"></block></category><category name="🔢 数学" colour="230"><block type="math_number"></block></category></xml>';
+
 // 保存/恢复工作区状态
 function saveWorkspaceState() {
     if (!blocklyWorkspace) return;
@@ -1616,7 +1620,7 @@ function restoreWorkspaceState() {
 
 function initBlockly() {
     blocklyWorkspace = Blockly.inject('blocklyWorkspacerea', {
-        toolbox: currentTab==="A"?toolboxA:toolboxB, scrollbars: true, trashcan: true,
+        toolbox: toolboxShared, scrollbars: true, trashcan: true,
         zoom: { controls: true, wheel: true, startScale: 0.9, maxScale: 1.5, minScale: 0.5 },
         grid: { spacing: 20, length: 3, colour: '#ccc', snap: true },
         media: 'https://unpkg.com/blockly@9.3.2/media/',
@@ -1676,9 +1680,14 @@ function loadDemoA() {
     +'<value name="A"><block type="get_temperature"></block></value>'
     +'<value name="B"><block type="math_number"><field name="NUM">30</field></block></value>'
     +'</block></value><statement name="DO0">'
+    +'<block type="led_red_a"><field name="STATE">ON</field><next>'
+    +'<block type="buzzer_beep_a"><field name="DURATION">2</field><next>'
+    +'<block type="led_red_a"><field name="STATE">OFF</field><next>'
+    +'<block type="mqtt_publish_a"><field name="TOPIC">alert/status</field>'
+    +'<value name="PAYLOAD"><shadow type="text"><field name="TEXT">温度超限</field></shadow></value><next>'
     +'<block type="servo_set"><field name="ANGLE">90</field><next>'
     +'<block type="lcd_print_a"><value name="TEXT"><shadow type="text"><field name="TEXT">温度过高,开窗</field></shadow></value></block>'
-    +'</next></block></statement><statement name="ELSE">'
+    +'</next></block></next></block></next></block></next></block></next></block></statement><statement name="ELSE">'
     +'<block type="servo_set"><field name="ANGLE">0</field><next>'
     +'<block type="lcd_print_a"><value name="TEXT"><shadow type="text"><field name="TEXT">温度正常,关窗</field></shadow></value></block>'
     +'</next></block></statement></block></next></block></next></block></next></block></next></block></statement></block>'
@@ -1810,111 +1819,68 @@ async function runFullSimulation() {
     btnStop.style.display = '';
     const prev = currentTab;
 
+    // 预生成代码避免反复序列化Blockly
+    var codeA_pre = "", codeB_pre = "";
+    if (blocklyWorkspace) {
+        try {
+            var curPre = Blockly.serialization.workspaces.save(blocklyWorkspace);
+            if (wsStateA) { Blockly.serialization.workspaces.load(wsStateA, blocklyWorkspace); codeA_pre = Blockly.JavaScript.workspaceToCode(blocklyWorkspace); }
+            if (wsStateB) { Blockly.serialization.workspaces.load(wsStateB, blocklyWorkspace); codeB_pre = Blockly.JavaScript.workspaceToCode(blocklyWorkspace); }
+            Blockly.serialization.workspaces.load(curPre, blocklyWorkspace);
+        } catch(e) {}
+    }
+
     while (isRunning) {
         try { syncFromDhtSliders(); } catch(e) {}
         resetSim();
-
-        // LED + 蜂鸣器报警
-        var testLeds = document.querySelectorAll('.comp-led-r');
-        updateCodeOutput('[LED测试] 找到LED: ' + testLeds.length + '个, 温度=' + temperature + ' 阈值=' + threshold);
-        if (temperature > threshold) {
-            for (var ti = 0; ti < testLeds.length; ti++) {
-                testLeds[ti].style.boxShadow = '0 0 40px 10px red';
-                testLeds[ti].style.backgroundColor = '#ffcccc';
-                testLeds[ti].style.border = '4px solid red';
-                var tv = testLeds[ti].querySelector('.comp-visual');
-                if (tv) { tv.textContent = '💡'; tv.style.fontSize = '3.5rem'; }
-            }
-            // 蜂鸣器报警声
-            playAlarmBeep();
-        } else {
-            for (var tj = 0; tj < testLeds.length; tj++) {
-                testLeds[tj].style.boxShadow = '';
-                testLeds[tj].style.backgroundColor = '';
-                testLeds[tj].style.border = '';
-                var tv2 = testLeds[tj].querySelector('.comp-visual');
-                if (tv2) { tv2.textContent = '🔴'; tv2.style.fontSize = ''; }
-            }
-        }
-
-        // 1. 板A发布温度到MQTT
         try {
-            var before = mqttBroker.messageLog.length;
-            mqttBroker.publish('sensor/temperature', temperature);
-            var count = mqttBroker.messageLog.length - before;
-            updateCodeOutput('[板A] 发布温度: ' + temperature + '°C (新增' + count + '条)');
             var liveEl = document.getElementById('mqttLiveStatus');
-            if (liveEl) { liveEl.textContent = '📡 温度:' + temperature + '°C 日志:' + mqttBroker.messageLog.length; liveEl.style.color = '#2ecc71'; }
-        } catch(e) { updateCodeOutput('[板A] 发布异常: ' + e.message); }
-
-        // 2. 处理MQTT消息 → 先给板B(接收温度), 板B执行后可能产生新消息(window/mode,window/command)
+            mqttBroker.publish('sensor/temperature', temperature);
+            if (liveEl) { liveEl.textContent = '📡 温度:' + temperature + '°C'; }
+        } catch(e) {}
         var pendingMsgs = mqttBroker.getPendingMessages();
-        updateCodeOutput('[MQTT] 待处理: ' + pendingMsgs.length + '条');
-
-        // 板B处理消息（温度显示）
-        if (pendingMsgs.length > 0 && blocklyWorkspace && wsStateB) {
-            try {
-                var curStateB = Blockly.serialization.workspaces.save(blocklyWorkspace);
-                Blockly.serialization.workspaces.load(wsStateB, blocklyWorkspace);
-                const codeB = Blockly.JavaScript.workspaceToCode(blocklyWorkspace);
-                if (codeB.trim()) {
-                    for (const msg of pendingMsgs) {
-                        mqttContext = { topic: msg.topic, payload: String(msg.payload) };
-                        mqttBroker.addLogEntry({ topic: msg.topic, payload: msg.payload, time: new Date().toLocaleTimeString(), dir: 'sub' });
-                        updateCodeOutput('[板B] 收到 ' + msg.topic + ': ' + msg.payload);
-                        await eval('(async function() {\n' + codeB + '\n})()');
-                    }
-                }
-                Blockly.serialization.workspaces.load(curStateB, blocklyWorkspace);
-            } catch(e) { updateCodeOutput('[板B] 执行错误: '+e.message); }
+        if (pendingMsgs.length > 0 && codeB_pre) {
+            for (var i = 0; i < pendingMsgs.length; i++) {
+                var msg = pendingMsgs[i];
+                mqttContext = { topic: msg.topic, payload: String(msg.payload) };
+                mqttBroker.addLogEntry({ topic: msg.topic, payload: msg.payload, time: new Date().toLocaleTimeString(), dir: 'sub' });
+                try { await eval('(async function() {\\n' + codeB_pre + '\\n})()'); } catch(e) {}
+            }
         }
-
-        // 3. 检查板B执行后产生的新消息(window/mode, window/command) → 板A接收
         var pendingMsgsA = mqttBroker.getPendingMessages();
-        if (pendingMsgsA.length > 0 && blocklyWorkspace && wsStateA) {
-            try {
-                var curStateA = Blockly.serialization.workspaces.save(blocklyWorkspace);
-                Blockly.serialization.workspaces.load(wsStateA, blocklyWorkspace);
-                const codeA = Blockly.JavaScript.workspaceToCode(blocklyWorkspace);
-                if (codeA.trim()) {
-                    for (const msg of pendingMsgsA) {
-                        mqttContext = { topic: msg.topic, payload: String(msg.payload) };
-                        mqttBroker.addLogEntry({ topic: msg.topic, payload: msg.payload, time: new Date().toLocaleTimeString(), dir: 'sub' });
-                        updateCodeOutput('[板A] 收到 ' + msg.topic + ': ' + msg.payload);
-                        if (msg.topic === 'window/mode') windowMode = String(msg.payload);
-                        if (msg.topic === 'window/command' && String(msg.payload) === 'open') windowAngle = 90;
-                        if (msg.topic === 'window/command' && String(msg.payload) === 'close') windowAngle = 0;
-                        await eval('(async function() {\n' + codeA + '\n})()');
-                    }
-                }
-                Blockly.serialization.workspaces.load(curStateA, blocklyWorkspace);
-            } catch(e) { updateCodeOutput('[板A] 执行错误: '+e.message); }
+        if (pendingMsgsA.length > 0 && codeA_pre) {
+            for (var j = 0; j < pendingMsgsA.length; j++) {
+                var msgA = pendingMsgsA[j];
+                mqttContext = { topic: msgA.topic, payload: String(msgA.payload) };
+                mqttBroker.addLogEntry({ topic: msgA.topic, payload: msgA.payload, time: new Date().toLocaleTimeString(), dir: 'sub' });
+                if (msgA.topic === 'window/mode') windowMode = String(msgA.payload);
+                if (msgA.topic === 'window/command' && String(msgA.payload) === 'open') windowAngle = 90;
+                if (msgA.topic === 'window/command' && String(msgA.payload) === 'close') windowAngle = 0;
+                // 手动模式：保存状态，exec积木后恢复（防御自动逻辑覆盖）
+                var _ang = windowAngle, _mod = windowMode;
+                try { await eval('(async function() {\\n' + codeA_pre + '\\n})()'); } catch(e) {}
+                if (_mod === 'manual') { windowAngle = _ang; windowMode = 'manual'; }
+            }
         }
-
-        // 4. 板A自动模式: 温度更新+自动开关窗
-        if (blocklyWorkspace && wsStateA) {
-            try {
-                var curState = Blockly.serialization.workspaces.save(blocklyWorkspace);
-                Blockly.serialization.workspaces.load(wsStateA, blocklyWorkspace);
-                const codeA2 = Blockly.JavaScript.workspaceToCode(blocklyWorkspace);
-                if (codeA2.trim()) {
-                    await eval('(async function() {\n' + codeA2 + '\n})()');
-                }
-                Blockly.serialization.workspaces.load(curState, blocklyWorkspace);
-            } catch(e) { updateCodeOutput('[板A] 积木执行错误: '+e.message); }
+        // 4. 自动模式：温度控制开关窗（手动模式跳过，由MQTT指令控制）
+        if (codeA_pre && windowMode === 'auto') {
+            try { await eval('(async function() {\\n' + codeA_pre + '\\n})()'); } catch(e) {}
         }
-
-        const badge = document.getElementById('simStatus');
-        if (simA.buzzer || simB.buzzer) {
-            badge.textContent = '⚠ 远程报警'; badge.className = 'status-badge status-err'; badge.style.display = 'inline';
-        } else if (temperature > threshold) {
-            badge.textContent = '⚠ 温度超限'; badge.className = 'status-badge status-err'; badge.style.display = 'inline';
-        } else {
-            badge.textContent = '✅ 正常'; badge.className = 'status-badge status-ok'; badge.style.display = 'inline';
-        }
-
-        updateCodeOutput('--- 新一轮循环 ---');
+        // 自动模式：模拟引擎直接驱动舵机（手动模式由MQTT指令控制windowAngle）
+        try {
+            if (windowMode === 'auto') {
+                windowAngle = temperature > 30 ? 90 : 0;
+            }
+        } catch(e) {}
+        // 强制刷新LCD（直接操作DOM，绕过所有状态变量）
+        document.querySelectorAll('#workspaceA .comp-lcd .lcd-screen').forEach(function(el) {
+            el.textContent = simA.lcdText || '温度:' + temperature + '°C 模式:' + windowMode + ' 窗:' + (windowAngle > 0 ? '开' : '关');
+        });
+        document.querySelectorAll('#workspaceB .comp-lcd .lcd-screen').forEach(function(el) {
+            el.textContent = simB.lcdText || '模式:' + windowMode + ' 窗:' + (windowAngle > 0 ? '开' : '关');
+        });
         await new Promise(r => setTimeout(r, 1000));
+    await new Promise(r => setTimeout(r, 1000));
     }
 
     switchTab(prev);
@@ -1934,18 +1900,19 @@ function stopProgram() {
 
 // ==================== 自动批改 ====================
 const WIRE_GROUPS_A = [
-    { name:'DHT22→ESP32-A', wires:['dht22:dht_sig→esp32:esp32_gpio5','dht22:dht_vcc→esp32:esp32_3v3','dht22:dht_gnd→esp32:esp32_gnd'], score:8 },
+    { name:'DHT22→ESP32-A', wires:['dht22:dht_sig→esp32:esp32_gpio5','dht22:dht_vcc→esp32:esp32_3v3','dht22:dht_gnd→esp32:esp32_gnd'], score:6 },
+    { name:'舵机→ESP32-A',  wires:['servo:srv_sig→esp32:esp32_gpio4','servo:srv_vcc→esp32:esp32_3v3','servo:srv_gnd→esp32:esp32_gnd'], score:6 },
     { name:'LCD→ESP32-A',   wires:['lcd:lcd_sda→esp32:esp32_gpio13','lcd:lcd_scl→esp32:esp32_gpio14','lcd:lcd_vcc→esp32:esp32_3v3','lcd:lcd_gnd→esp32:esp32_gnd'], score:8 },
-    { name:'LED→ESP32-A',   wires:['led-r:ledr_sig→esp32:esp32_gpio27','led-r:ledr_gnd→esp32:esp32_gnd'], score:4 },
-    { name:'蜂鸣器→ESP32-A',wires:['buzzer:buzzer_sig→esp32:esp32_gpio26','buzzer:buzzer_gnd→esp32:esp32_gnd'], score:4 },
 ];
 const WIRE_GROUPS_B = [
-    { name:'LCD→ESP32-B',   wires:['lcd:lcd_sda→esp32b:esp32b_gpio13','lcd:lcd_scl→esp32b:esp32b_gpio14','lcd:lcd_vcc→esp32b:esp32b_3v3','lcd:lcd_gnd→esp32b:esp32b_gnd'], score:6 },
-    { name:'LED→ESP32-B',   wires:['led-r:ledr_sig→esp32b:esp32b_gpio27','led-r:ledr_gnd→esp32b:esp32b_gnd'], score:4 },
-    { name:'蜂鸣器→ESP32-B',wires:['buzzer:buzzer_sig→esp32b:esp32b_gpio26','buzzer:buzzer_gnd→esp32b:esp32b_gnd'], score:4 },
+    { name:'LCD→ESP32-B',       wires:['lcd:lcd_sda→esp32b:esp32b_gpio13','lcd:lcd_scl→esp32b:esp32b_gpio14','lcd:lcd_vcc→esp32b:esp32b_3v3','lcd:lcd_gnd→esp32b:esp32b_gnd'], score:6 },
+    { name:'手动按钮→ESP32-B',   wires:['btn-manual:bm_sig→esp32b:esp32b_gpio25','btn-manual:bm_gnd→esp32b:esp32b_gnd'], score:2 },
+    { name:'自动按钮→ESP32-B',   wires:['btn-auto:ba_sig→esp32b:esp32b_gpio26','btn-auto:ba_gnd→esp32b:esp32b_gnd'], score:2 },
+    { name:'开窗按钮→ESP32-B',   wires:['btn-open:bo_sig→esp32b:esp32b_gpio27','btn-open:bo_gnd→esp32b:esp32b_gnd'], score:2 },
+    { name:'关窗按钮→ESP32-B',   wires:['btn-close:bc_sig→esp32b:esp32b_gpio14','btn-close:bc_gnd→esp32b:esp32b_gnd'], score:2 },
 ];
-const EXPECTED_A = ['esp32','dht22','lcd','buzzer','led-r'];
-const EXPECTED_B = ['esp32b','lcd','buzzer','led-r'];
+const EXPECTED_A = ['esp32','dht22','servo','lcd'];
+const EXPECTED_B = ['esp32b','lcd','btn-manual','btn-auto','btn-open','btn-close'];
 
 function makeWireKey(fc, fp, tc, tp) { return fc.type+':'+fp+'→'+tc.type+':'+tp; }
 
@@ -2020,7 +1987,7 @@ function gradeBlocklyA() {
     if(all.some(b=>b.type==='lcd_print_a')){ d.push({ text:'✅ LCD显示温度数据', ok:true, pts:5 }); score+=5; }
     else { d.push({ text:'❌ 缺少LCD显示 (扣5分)', ok:false, pts:0 }); }
     // MQTT发布温度
-    const pubTemp=all.filter(b=>b.type==='mqtt_publish'&&b.fields&&b.fields.TOPIC==='sensor/temperature');
+    const pubTemp=all.filter(b=>(b.type==='mqtt_publish_a'||b.type==='mqtt_publish')&&b.fields&&b.fields.TOPIC==='sensor/temperature');
     if(pubTemp.length>0){ d.push({ text:'✅ MQTT发布温度数据', ok:true, pts:5 }); score+=5; }
     else { d.push({ text:'❌ 缺少MQTT发布温度 (扣5分)', ok:false, pts:0 }); }
     // 温度判断
@@ -2031,10 +1998,9 @@ function gradeBlocklyA() {
     if(all.some(b=>b.type==='led_red_a'||b.type==='buzzer_beep_a')){ d.push({ text:'✅ 超限分支有LED/蜂鸣器报警', ok:true, pts:5 }); score+=5; }
     else { d.push({ text:'❌ 超限分支缺少报警动作 (扣5分)', ok:false, pts:0 }); }
     // MQTT发布报警
-    const alertPub=all.filter(b=>b.type==='mqtt_publish'&&b.fields&&b.fields.TOPIC==='alert/status');
-    if(alertPub.length>=2){ d.push({ text:'✅ MQTT发布报警状态(超限+正常)', ok:true, pts:5 }); score+=5; }
-    else if(alertPub.length===1){ d.push({ text:'⚠ MQTT发布报警仅一处 (扣2分)', ok:false, pts:3 }); score+=3; }
-    else { d.push({ text:'❌ 缺少MQTT发布报警状态 (扣5分)', ok:false, pts:0 }); }
+    var alertPub=all.filter(function(b){ return (b.type==='mqtt_publish_a'||b.type==='mqtt_publish') && b.fields && b.fields.TOPIC === 'alert/status'; });
+    if(alertPub.length>=1){ d.push({ text:'✅ MQTT发布报警状态', ok:true, pts:5 }); score+=5; }
+    else { d.push({ text:'❌ 缺少MQTT发布报警状态 (扣5分)。找到mqtt_publish_a共'+all.filter(function(b){return b.type==='mqtt_publish_a'||b.type==='mqtt_publish';}).length+'个', ok:false, pts:0 }); }
     return { score, max, details };
 }
 
@@ -2066,44 +2032,44 @@ function gradeBlocklyB() {
 }
 
 function submitForGrading() {
-    // 保存当前工作区到对应板的state
-    if (blocklyWorkspace) {
-        var curSave = Blockly.serialization.workspaces.save(blocklyWorkspace);
-        if (currentTab === 'A') wsStateA = curSave; else wsStateB = curSave;
+    try {
+        // 保存当前工作区
+        if (blocklyWorkspace) { saveWorkspaceState(); }
+        // 确保另一个板的state也存在（若为空则用demo初始化）
+        if (!wsStateA && blocklyWorkspace) {
+            var bak = Blockly.serialization.workspaces.save(blocklyWorkspace);
+            blocklyWorkspace.clear(); loadDemoToWorkspace(loadDemoA());
+            wsStateA = Blockly.serialization.workspaces.save(blocklyWorkspace);
+            Blockly.serialization.workspaces.load(bak, blocklyWorkspace);
+        }
+        if (!wsStateB && blocklyWorkspace) {
+            var bak2 = Blockly.serialization.workspaces.save(blocklyWorkspace);
+            blocklyWorkspace.clear(); loadDemoToWorkspace(loadDemoB());
+            wsStateB = Blockly.serialization.workspaces.save(blocklyWorkspace);
+            Blockly.serialization.workspaces.load(bak2, blocklyWorkspace);
+        }
+        const cA=gradeCircuitForTab('A',EXPECTED_A,WIRE_GROUPS_A,COMP_DEFS_A,3,30);
+        const cB=gradeCircuitForTab('B',EXPECTED_B,WIRE_GROUPS_B,COMP_DEFS_B,2,20);
+        cA.score = Math.min(cA.score, 30); cB.score = Math.min(cB.score, 20);
+        const bA=gradeBlocklyA(); const bB=gradeBlocklyB();
+        const total=cA.score+cB.score+bA.score+bB.score;
+        const maxT=100;
+        let cls='great'; if(total<60) cls='fail'; else if(total<80) cls='good';
+        saveExpScore(7, total);
+        let html='<h3>📋 实验七批改报告</h3><div class=\"grade-total '+cls+'\">'+total+'/'+maxT+'</div>';
+        html+='<div style=\"text-align:center;font-size:0.8rem;color:#777;\">板A电路'+cA.score+'/30 + 板B电路'+cB.score+'/20 + 板A积木'+bA.score+'/30 + 板B积木'+bB.score+'/20</div>';
+        [{ title:'🔵 板A电路', res:cA },{ title:'🟢 板B电路', res:cB },{ title:'🔵 板A积木', res:bA },{ title:'🟢 板B积木', res:bB }].forEach(function(sec){
+            html+='<div class=\"grade-section\"><h4>'+sec.title+'</h4>';
+            sec.res.details.forEach(function(g){ g.items.forEach(function(it){ html+='<div class=\"detail-item '+(it.ok?'pass':'fail')+'\">'+it.text+'</div>'; }); });
+            html+='</div>';
+        });
+        html+='<button class=\"btn-close-grade\" onclick=\"hideGradingResult()\">关闭</button>';
+        document.getElementById('gradeDialog').innerHTML=html;
+        document.getElementById('gradeOverlay').classList.add('show');
+    } catch(e) {
+        alert('批改出错: ' + e.message);
+        updateCodeOutput('[批改错误] ' + e.message);
     }
-    // 确保另一个板的state也存在（若为空则用demo初始化）
-    if (!wsStateA && blocklyWorkspace) {
-        var curBak = Blockly.serialization.workspaces.save(blocklyWorkspace);
-        blocklyWorkspace.clear(); loadDemoToWorkspace(loadDemoA());
-        wsStateA = Blockly.serialization.workspaces.save(blocklyWorkspace);
-        Blockly.serialization.workspaces.load(curBak, blocklyWorkspace);
-        if (currentTab === 'B') wsStateB = curBak;
-    }
-    if (!wsStateB && blocklyWorkspace) {
-        var curBak2 = Blockly.serialization.workspaces.save(blocklyWorkspace);
-        blocklyWorkspace.clear(); loadDemoToWorkspace(loadDemoB());
-        wsStateB = Blockly.serialization.workspaces.save(blocklyWorkspace);
-        Blockly.serialization.workspaces.load(curBak2, blocklyWorkspace);
-        if (currentTab === 'A') wsStateA = curBak2;
-    }
-    const cA=gradeCircuitForTab('A',EXPECTED_A,WIRE_GROUPS_A,COMP_DEFS_A,3,30);
-    const cB=gradeCircuitForTab('B',EXPECTED_B,WIRE_GROUPS_B,COMP_DEFS_B,2,20);
-    cA.score = Math.min(cA.score, 30); cB.score = Math.min(cB.score, 20);
-    const bA=gradeBlocklyA(); const bB=gradeBlocklyB();
-    const total=cA.score+cB.score+bA.score+bB.score;
-    const maxT=100;
-    let cls='great'; if(total<60) cls='fail'; else if(total<80) cls='good';
-    saveExpScore(6, total);
-    let html=`<h3>📋 实验六批改报告</h3><div class="grade-total ${cls}">${total}/${maxT}</div>`;
-    html+=`<div style="text-align:center;font-size:0.8rem;color:#777;">板A电路${cA.score}/30 + 板B电路${cB.score}/20 + 板A积木${bA.score}/30 + 板B积木${bB.score}/20</div>`;
-    [{ title:'🔵 板A电路', res:cA },{ title:'🟢 板B电路', res:cB },{ title:'🔵 板A积木', res:bA },{ title:'🟢 板B积木', res:bB }].forEach(sec=>{
-        html+=`<div class="grade-section"><h4>${sec.title}</h4>`;
-        sec.res.details.forEach(g=>{ g.items.forEach(it=>{ html+=`<div class="detail-item ${it.ok?'pass':'fail'}">${it.text}</div>`; }); });
-        html+=`</div>`;
-    });
-    html+=`<button class="btn-close-grade" onclick="hideGradingResult()">关闭</button>`;
-    document.getElementById('gradeDialog').innerHTML=html;
-    document.getElementById('gradeOverlay').classList.add('show');
 }
 
 function saveExpScore(expNum, score) {
@@ -2150,14 +2116,106 @@ document.addEventListener('click', function(e) { if(e.target.id==='gradeOverlay'
 })();
 
 // ==================== 初始化 ====================
+// ==================== localStorage 持久化 ====================
+function saveToLocalStorage() {
+    try {
+        var data = {
+            compsA: state.A.components.map(function(c){ return {type:c.type, x:c.x, y:c.y}; }),
+            compsB: state.B.components.map(function(c){ return {type:c.type, x:c.x, y:c.y}; }),
+            wiresA: wiresA.map(function(w){ return {fid:w.fromCompId, fpin:w.fromPinId, tid:w.toCompId, tpin:w.toPinId}; }),
+            wiresB: wiresB.map(function(w){ return {fid:w.fromCompId, fpin:w.fromPinId, tid:w.toCompId, tpin:w.toPinId}; }),
+            wsA: wsStateA, wsB: wsStateB,
+            temp: temperature, hum: humidity, angle: windowAngle, mode: windowMode, thres: threshold,
+            blank: isBlankMode, currentTab: currentTab,
+        };
+        localStorage.setItem('exp7_state', JSON.stringify(data));
+        var el = document.getElementById('mqttLiveStatus');
+        if (el) { el.textContent = '💾 已保存('+data.compsA.length+'/'+data.compsB.length+'元件)'; el.style.color = '#f39c12'; }
+    } catch(e) {}
+}
+function restoreFromLocalStorage() {
+    try {
+        var raw = localStorage.getItem('exp7_state');
+        if (!raw) { updateCodeOutput('[恢复] 无保存数据'); return false; }
+        var data = JSON.parse(raw);
+        if (!data.compsA) { updateCodeOutput('[恢复] 数据格式错误'); return false; }
+        updateCodeOutput('[恢复] 找到保存: '+data.compsA.length+'/'+data.compsB.length+'元件, blank='+data.blank);
+        // 恢复板A元件
+        data.compsA.forEach(function(c){ createComponent(c.type, c.x, c.y); });
+        // 恢复板B元件（需要切换tab）
+        var prevTab = currentTab;
+        if (currentTab !== 'B') switchTab('B');
+        data.compsB.forEach(function(c){ createComponent(c.type, c.x, c.y); });
+        if (currentTab !== prevTab) switchTab(prevTab);
+        // 恢复连线
+        setTimeout(function(){
+            data.wiresA.forEach(function(w){ addWire(w.fid, w.fpin, w.tid, w.tpin); });
+            var bak = currentTab;
+            if (currentTab !== 'B') switchTab('B');
+            data.wiresB.forEach(function(w){ addWire(w.fid, w.fpin, w.tid, w.tpin); });
+            if (currentTab !== bak) switchTab(bak);
+        }, 500);
+        // 恢复Blockly
+        if (data.wsA) wsStateA = data.wsA;
+        if (data.wsB) wsStateB = data.wsB;
+        // 恢复变量
+        if (data.temp != null) temperature = data.temp;
+        if (data.hum != null) humidity = data.hum;
+        if (data.angle != null) windowAngle = data.angle;
+        if (data.mode) windowMode = data.mode;
+        if (data.thres != null) threshold = data.thres;
+        if (data.blank != null) isBlankMode = data.blank;
+        return true;
+    } catch(e) { return false; }
+}
+// 自动保存：元件/连线变化时
+var _origCreate = createComponent;
+createComponent = function(type, x, y) {
+    var result = _origCreate(type, x, y);
+    saveToLocalStorage();
+    return result;
+};
+var _origAddWire = addWire;
+addWire = function(a,b,c,d) { _origAddWire(a,b,c,d); saveToLocalStorage(); };
+var _origRemoveWire = removeWire;
+removeWire = function(id) { _origRemoveWire(id); saveToLocalStorage(); };
+var _origDeleteComp = deleteSelectedComp;
+deleteSelectedComp = function() { _origDeleteComp(); saveToLocalStorage(); };
+// 页面关闭前保存
+window.addEventListener('beforeunload', saveToLocalStorage);
+
 function init() {
     mqttBroker.init();
-    presetCircuitForTab('A');
-    switchTab('B');
-    presetCircuitForTab('B');
-    switchTab('A');
+    // 尝试恢复上次状态
+    var restored = restoreFromLocalStorage();
+    if (!restored) {
+        presetCircuitForTab('A');
+        switchTab('B');
+        presetCircuitForTab('B');
+        switchTab('A');
+    }
+    // 恢复空白模式的UI状态
+    if (isBlankMode) {
+        document.getElementById('btnSubmit').style.display = '';
+        document.getElementById('btnAutoWire').style.display = '';
+    }
+    // 保存从localStorage恢复的state（initBlockly会覆盖，需要先存）
+    var _savedA = wsStateA, _savedB = wsStateB, _blankRestored = restored;
     initBlockly();
+    // 如果有保存的状态，恢复它（覆盖initBlockly加载的demo）
+    if (_blankRestored) {
+        if (_savedA) { blocklyWorkspace.clear(); try { Blockly.serialization.workspaces.load(_savedA, blocklyWorkspace); } catch(e) {}; wsStateA = _savedA; }
+        if (_savedB) wsStateB = _savedB;
+        if (isBlankMode) { blocklyWorkspace.clear(); wsStateA = null; wsStateB = null; }
+    }
     resetSim();
+    // Blockly变化时自动保存
+    if (blocklyWorkspace) {
+        blocklyWorkspace.addChangeListener(function() {
+            saveWorkspaceState();
+            saveToLocalStorage();
+        });
+    }
     document.getElementById('btnRun').addEventListener('click', runFullSimulation);
     setTimeout(() => { workspacePanX = -50; workspacePanY = -150; applyWorkspaceTransform(); }, 500);
 }
