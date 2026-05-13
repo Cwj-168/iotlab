@@ -1680,14 +1680,11 @@ function loadDemoA() {
     +'<value name="A"><block type="get_temperature"></block></value>'
     +'<value name="B"><block type="math_number"><field name="NUM">30</field></block></value>'
     +'</block></value><statement name="DO0">'
-    +'<block type="led_red_a"><field name="STATE">ON</field><next>'
-    +'<block type="buzzer_beep_a"><field name="DURATION">2</field><next>'
-    +'<block type="led_red_a"><field name="STATE">OFF</field><next>'
     +'<block type="mqtt_publish_a"><field name="TOPIC">alert/status</field>'
     +'<value name="PAYLOAD"><shadow type="text"><field name="TEXT">温度超限</field></shadow></value><next>'
     +'<block type="servo_set"><field name="ANGLE">90</field><next>'
     +'<block type="lcd_print_a"><value name="TEXT"><shadow type="text"><field name="TEXT">温度过高,开窗</field></shadow></value></block>'
-    +'</next></block></next></block></next></block></next></block></next></block></statement><statement name="ELSE">'
+    +'</next></block></next></block></statement><statement name="ELSE">'
     +'<block type="servo_set"><field name="ANGLE">0</field><next>'
     +'<block type="lcd_print_a"><value name="TEXT"><shadow type="text"><field name="TEXT">温度正常,关窗</field></shadow></value></block>'
     +'</next></block></statement></block></next></block></next></block></next></block></next></block></statement></block>'
@@ -1994,13 +1991,10 @@ function gradeBlocklyA() {
     const ifBlock=all.find(b=>b.type==='controls_if');
     if(ifBlock){ d.push({ text:'✅ 存在温度判断积木', ok:true, pts:5 }); score+=5; }
     else { d.push({ text:'❌ 缺少温度判断积木 (扣5分)', ok:false, pts:0 }); return { score, max, details }; }
-    // 报警动作 (LED/蜂鸣器)
-    if(all.some(b=>b.type==='led_red_a'||b.type==='buzzer_beep_a')){ d.push({ text:'✅ 超限分支有LED/蜂鸣器报警', ok:true, pts:5 }); score+=5; }
-    else { d.push({ text:'❌ 超限分支缺少报警动作 (扣5分)', ok:false, pts:0 }); }
-    // MQTT发布报警
+    // MQTT发布报警 (温度超限时发布alert/status)
     var alertPub=all.filter(function(b){ return (b.type==='mqtt_publish_a'||b.type==='mqtt_publish') && b.fields && b.fields.TOPIC === 'alert/status'; });
-    if(alertPub.length>=1){ d.push({ text:'✅ MQTT发布报警状态', ok:true, pts:5 }); score+=5; }
-    else { d.push({ text:'❌ 缺少MQTT发布报警状态 (扣5分)。找到mqtt_publish_a共'+all.filter(function(b){return b.type==='mqtt_publish_a'||b.type==='mqtt_publish';}).length+'个', ok:false, pts:0 }); }
+    if(alertPub.length>=1){ d.push({ text:'✅ MQTT发布报警状态', ok:true, pts:10 }); score+=10; }
+    else { d.push({ text:'❌ 缺少MQTT发布报警状态 (扣10分)', ok:false, pts:0 }); }
     return { score, max, details };
 }
 
@@ -2076,12 +2070,18 @@ function saveExpScore(expNum, score) {
     const userId = localStorage.getItem('iot_user');
     if (!userId) return;
     const students = JSON.parse(localStorage.getItem('iot_students') || '[]');
-    const idx = students.findIndex(s => s.id === userId);
-    if (idx !== -1) {
-        if (!students[idx].scores) students[idx].scores = {};
-        students[idx].scores[expNum] = score;
-        localStorage.setItem('iot_students', JSON.stringify(students));
+    for (var i = 0; i < students.length; i++) {
+        if (students[i].id === userId) {
+            if (!students[i].scores) students[i].scores = {};
+            students[i].scores[expNum] = score;
+            localStorage.setItem('iot_students', JSON.stringify(students));
+            return;
+        }
     }
+    // 学生不在列表中，自动创建
+    students.push({id: userId, name: userId, grade: '八年级', cls: '1班', pass: '123456', scores: {}});
+    students[students.length - 1].scores[expNum] = score;
+    localStorage.setItem('iot_students', JSON.stringify(students));
 }
 
 function hideGradingResult() { document.getElementById('gradeOverlay').classList.remove('show'); }
@@ -2187,8 +2187,12 @@ window.addEventListener('beforeunload', saveToLocalStorage);
 function init() {
     mqttBroker.init();
     // 尝试恢复上次状态
+    // 强制测试localStorage是否可用
+    try { localStorage.setItem('exp7_test', '1'); var testOk = localStorage.getItem('exp7_test') === '1'; localStorage.removeItem('exp7_test'); } catch(e) { testOk = false; }
     var restored = restoreFromLocalStorage();
+    updateCodeOutput('[初始化] localStorage=' + (testOk ? '可用' : '不可用!') + ' 恢复=' + (restored ? '有数据(blank='+isBlankMode+')' : '无数据'));
     if (!restored) {
+        isBlankMode = false;
         presetCircuitForTab('A');
         switchTab('B');
         presetCircuitForTab('B');
@@ -2218,6 +2222,9 @@ function init() {
     }
     document.getElementById('btnRun').addEventListener('click', runFullSimulation);
     setTimeout(() => { workspacePanX = -50; workspacePanY = -150; applyWorkspaceTransform(); }, 500);
+    // 强制首次保存
+    saveToLocalStorage();
+    updateCodeOutput('[首次保存] compsA=' + state.A.components.length + ' compsB=' + state.B.components.length + ' blank=' + isBlankMode);
 }
 
 // ==================== 积木面板拖拽调整大小（水平） ====================

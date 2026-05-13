@@ -1396,7 +1396,6 @@ const BLOCKS_A = [
     { type:'wifi_connect_a', message0:'📶 WiFi连接 SSID: %1 密码: %2', args0:[{type:'field_input',name:'SSID',text:'IoT-Network'},{type:'field_input',name:'PASS',text:'12345678'}], previousStatement:null, nextStatement:null, colour:290 },
     { type:'mqtt_connect_a', message0:'📡 MQTT连接 服务器: %1', args0:[{type:'field_input',name:'BROKER',text:'mqtt://broker.local'}], previousStatement:null, nextStatement:null, colour:60 },
     { type:'forever_a', message0:'🔁 每隔 %1 秒', args0:[{type:'field_number',name:'INTERVAL',value:1,min:0.1,max:60,precision:0.1}], message1:'%1', args1:[{type:'input_statement',name:'DO'}], previousStatement:null, nextStatement:null, colour:330 },
-    { type:'serial_print_a', message0:'📠 串口打印 %1', args0:[{type:'input_value',name:'TEXT',check:['String','Number']}], previousStatement:null, nextStatement:null, colour:180 },
 ];
 
 // ---- 板B积木 ----
@@ -1414,7 +1413,6 @@ const BLOCKS_B = [
     { type:'wait_sec_b', message0:'⏱ 等待 %1 秒', args0:[{type:'field_number',name:'DURATION',value:1,min:0.1,max:10,precision:0.1}], previousStatement:null, nextStatement:null, colour:330 },
     { type:'wifi_connect_b', message0:'📶 WiFi连接 SSID: %1 密码: %2', args0:[{type:'field_input',name:'SSID',text:'IoT-Network'},{type:'field_input',name:'PASS',text:'12345678'}], previousStatement:null, nextStatement:null, colour:290 },
     { type:'mqtt_connect_b', message0:'📡 MQTT连接 服务器: %1', args0:[{type:'field_input',name:'BROKER',text:'mqtt://broker.local'}], previousStatement:null, nextStatement:null, colour:60 },
-    { type:'serial_print_b', message0:'📠 串口打印 %1', args0:[{type:'input_value',name:'TEXT',check:['String','Number']}], previousStatement:null, nextStatement:null, colour:180 },
 ];
 
 function registerBlocks(defs) {
@@ -1546,7 +1544,6 @@ Blockly.JavaScript['on_program_start_a'] = function(b) { return '// === 板A初�
 Blockly.JavaScript['wifi_connect_a'] = function(b) { return '// WiFi连接: '+b.getFieldValue('SSID')+'\n'; };
 Blockly.JavaScript['mqtt_connect_a'] = function(b) { return '// MQTT连接: '+b.getFieldValue('BROKER')+'\n'; };
 Blockly.JavaScript['forever_a'] = function(b) { return '// 每隔'+(b.getFieldValue('INTERVAL')||1)+'秒执行 (由主循环驱动)\n' + Blockly.JavaScript.statementToCode(b,'DO'); };
-Blockly.JavaScript['serial_print_a'] = function(b) { var t = Blockly.JavaScript.valueToCode(b,'TEXT',Blockly.JavaScript.ORDER_NONE)||"''"; return 'updateCodeOutput("[串口A] " + '+t+');\n'; };
 
 // ---- 代码生成器 (板B) ----
 Blockly.JavaScript['on_mqtt_message'] = function(b) { return '// --- MQTT消息事件 ---\n' + Blockly.JavaScript.statementToCode(b,'DO'); };
@@ -1562,7 +1559,6 @@ Blockly.JavaScript['wait_sec_b'] = function(b) { return 'simAPI_B.wait('+b.getFi
 Blockly.JavaScript['on_program_start_b'] = function(b) { return '// === 板B初始化 ===\n' + Blockly.JavaScript.statementToCode(b,'DO'); };
 Blockly.JavaScript['wifi_connect_b'] = function(b) { return '// WiFi连接: '+b.getFieldValue('SSID')+'\n'; };
 Blockly.JavaScript['mqtt_connect_b'] = function(b) { return '// MQTT连接: '+b.getFieldValue('BROKER')+'\n'; };
-Blockly.JavaScript['serial_print_b'] = function(b) { var t = Blockly.JavaScript.valueToCode(b,'TEXT',Blockly.JavaScript.ORDER_NONE)||"''"; return 'updateCodeOutput("[串口B] " + '+t+');\n'; };
 
 // ---- 工具箱 ----
 const toolboxShared = `<xml xmlns="https://developers.google.com/blockly/xml">
@@ -1571,7 +1567,6 @@ const toolboxShared = `<xml xmlns="https://developers.google.com/blockly/xml">
   <category name="🚀 初始化" colour="330"><block type="on_program_start_a"></block><block type="on_program_start_b"></block></category>
 	  <category name="📶 连接" colour="290"><block type="wifi_connect_a"></block><block type="mqtt_connect_a"></block><block type="wifi_connect_b"></block><block type="mqtt_connect_b"></block></category>
 	  <category name="📨 MQTT通信" colour="60"><block type="mqtt_publish"><value name="PAYLOAD"><shadow type="text"><field name="TEXT">消息</field></shadow></value></block><block type="mqtt_subscribe_b"></block><block type="mqtt_topic"></block><block type="mqtt_payload"></block></category>
-	  <category name="📠 串口" colour="180"><block type="serial_print_a"><value name="TEXT"><shadow type="text"><field name="TEXT">Hello</field></shadow></value></block><block type="serial_print_b"><value name="TEXT"><shadow type="text"><field name="TEXT">Hello</field></shadow></value></block></category>
   <category name="🖥️ LCD显示" colour="200"><block type="lcd_print_a"><value name="TEXT"><shadow type="text"><field name="TEXT"></field></shadow></value></block><block type="lcd_clear_a"></block><block type="lcd_print_b"><value name="TEXT"><shadow type="text"><field name="TEXT"></field></shadow></value></block><block type="lcd_clear_b"></block></category>
   <category name="💡 LED" colour="0"><block type="led_red_a"></block><block type="led_red_b"></block></category>
   <category name="🔊 蜂鸣器" colour="40"><block type="buzzer_ctrl_a"></block><block type="buzzer_beep_a"></block><block type="buzzer_ctrl_b"></block><block type="buzzer_beep_b"></block></category>
@@ -2178,12 +2173,18 @@ function saveExpScore(expNum, score) {
     const userId = localStorage.getItem('iot_user');
     if (!userId) return;
     const students = JSON.parse(localStorage.getItem('iot_students') || '[]');
-    const idx = students.findIndex(s => s.id === userId);
-    if (idx !== -1) {
-        if (!students[idx].scores) students[idx].scores = {};
-        students[idx].scores[expNum] = score;
-        localStorage.setItem('iot_students', JSON.stringify(students));
+    for (var i = 0; i < students.length; i++) {
+        if (students[i].id === userId) {
+            if (!students[i].scores) students[i].scores = {};
+            students[i].scores[expNum] = score;
+            localStorage.setItem('iot_students', JSON.stringify(students));
+            return;
+        }
     }
+    // 学生不在列表中，自动创建
+    students.push({id: userId, name: userId, grade: '八年级', cls: '1班', pass: '123456', scores: {}});
+    students[students.length - 1].scores[expNum] = score;
+    localStorage.setItem('iot_students', JSON.stringify(students));
 }
 
 function hideGradingResult() { document.getElementById('gradeOverlay').classList.remove('show'); }

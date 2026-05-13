@@ -173,14 +173,23 @@ if(teacherUser && TEACHER_USERS[teacherUser]){
 // ==================== 学生数据存储 ====================
 function loadStudents(){
     const raw = localStorage.getItem('iot_students');
-    if(raw) return JSON.parse(raw);
+    if(raw){
+        const arr = JSON.parse(raw);
+        // 确保默认测试账号始终存在
+        var hasDefault = false;
+        for(var i=0;i<arr.length;i++){if(arr[i].id==='80101'){hasDefault=true;break}}
+        if(!hasDefault){
+            arr.unshift({id:'80101',name:'测试同学',grade:'八年级',cls:'1班',pass:'123456',scores:{}});
+        }
+        return arr;
+    }
     // 默认演示数据
     return generateDemoData();
 }
 function saveStudents(data){ localStorage.setItem('iot_students', JSON.stringify(data)); }
 
 function generateDemoData(){
-    const data = [];
+    const data = [{id:'80101',name:'测试同学',grade:'八年级',cls:'1班',pass:'123456',scores:{}}];
     const surnames = ['张','李','王','陈','刘','杨','赵','黄','周','吴','徐','孙','马','朱','胡'];
     const names = ['伟','芳','敏','静','强','磊','洋','勇','艳','涛','鑫','鹏','浩','博','宇'];
     const grade = '八年级';

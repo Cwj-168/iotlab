@@ -1,0 +1,2159 @@
+﻿<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>实验四 · 蓝牙智能灯控 | 双主控板 + 积木编程</title>
+    <script src="https://unpkg.com/blockly@9.3.2/blockly.min.js"></script>
+    <script src="https://unpkg.com/blockly@9.3.2/msg/zh-hans.js"></script>
+    <style>
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+
+        body {
+            background: #1a3a4a;
+            font-family: 'PingFang SC', 'Microsoft YaHei', 'Segoe UI', sans-serif;
+            height: 100vh;
+            display: flex;
+            flex-direction: column;
+            overflow: hidden;
+            user-select: none;
+        }
+
+        /* ===== 顶部工具栏 ===== */
+        .toolbar {
+            background: #1a3a4a;
+            color: #fff;
+            padding: 6px 16px;
+            display: flex;
+            align-items: center;
+            gap: 10px;
+            z-index: 100;
+            flex-shrink: 0;
+            flex-wrap: wrap;
+        }
+        .toolbar h2 { font-size: 1rem; font-weight: 700; letter-spacing: 1px; white-space: nowrap; }
+        .toolbar .sep { flex: 1; min-width: 8px; }
+        .toolbar button {
+            padding: 5px 12px;
+            border-radius: 5px;
+            border: none;
+            cursor: pointer;
+            font-size: 0.78rem;
+            font-weight: 600;
+            transition: 0.15s;
+            white-space: nowrap;
+        }
+        .btn-run    { background: #27ae60; color: #fff; font-size: 0.85rem !important; padding: 6px 18px !important; }
+        .btn-run:hover    { background: #219a52; }
+        .btn-run.running  { background: #f39c12; animation: pulse 0.6s infinite; }
+        .btn-stop  { background: #e74c3c; color: #fff; font-size: 0.85rem !important; padding: 6px 18px !important; }
+        .btn-stop:hover  { background: #c0392b; }
+        .btn-clear  { background: #c0392b; color: #fff; }
+        .btn-clear:hover  { background: #a93226; }
+        .btn-undo  { background: #5d7b8c; color: #fff; }
+        .btn-undo:hover  { background: #4a6573; }
+        .btn-help  { background: #2980b9; color: #fff; }
+        .btn-help:hover  { background: #2472a4; }
+        .btn-reset  { background: #7f8c8d; color: #fff; }
+        .btn-reset:hover  { background: #6c7a7b; }
+        .btn-example { background: #2980b9; color: #fff; font-weight: 700; }
+        .btn-example:hover { background: #2472a4; }
+        .btn-blank   { background: #e67e22; color: #fff; font-weight: 700; }
+        .btn-blank:hover   { background: #d35400; }
+        .btn-submit { background: #8e44ad; color: #fff; font-weight: 700; font-size: 0.85rem !important; padding: 6px 18px !important; }
+        .btn-submit:hover { background: #7d3c98; }
+        .btn-autowire { background: #16a085; color: #fff; font-weight: 700; }
+        .btn-autowire:hover { background: #138d72; }
+        @keyframes pulse {
+            0%,100% { opacity: 1; }
+            50% { opacity: 0.6; }
+        }
+        .bt-indicator {
+            display: flex;
+            align-items: center;
+            gap: 6px;
+            background: rgba(255,255,255,0.1);
+            padding: 4px 12px;
+            border-radius: 20px;
+            font-size: 0.75rem;
+        }
+        .bt-led {
+            width: 10px; height: 10px;
+            border-radius: 50%;
+            background: #e74c3c;
+            transition: 0.3s;
+        }
+        .bt-led.connected { background: #2ecc71; box-shadow: 0 0 8px #2ecc71; }
+        .status-badge {
+            font-size: 0.7rem;
+            padding: 3px 10px;
+            border-radius: 10px;
+            font-weight: 600;
+            white-space: nowrap;
+        }
+        .status-ok { background: #27ae60; color: #fff; }
+        .status-err { background: #e74c3c; color: #fff; }
+
+        /* ===== 主布局：三栏 ===== */
+        .main-area {
+            display: flex;
+            flex: 1;
+            overflow: hidden;
+        }
+
+        /* ===== 左侧元件库 ===== */
+        .palette {
+            width: 170px;
+            background: #f5f7fa;
+            border-right: 2px solid #d0d8e0;
+            padding: 8px 6px;
+            overflow-y: auto;
+            flex-shrink: 0;
+        }
+        .palette h3 {
+            font-size: 0.78rem;
+            color: #2c3e50;
+            margin-bottom: 8px;
+            padding-bottom: 4px;
+            border-bottom: 2px solid #3498db;
+            text-align: center;
+        }
+        .palette-item {
+            background: #fff;
+            border: 1.5px solid #d5dde5;
+            border-radius: 8px;
+            padding: 7px 5px;
+            margin-bottom: 7px;
+            cursor: grab;
+            text-align: center;
+            transition: 0.15s;
+            box-shadow: 0 1px 3px rgba(0,0,0,0.05);
+        }
+        .palette-item:hover { border-color: #3498db; box-shadow: 0 2px 8px rgba(52,152,219,0.15); transform: translateY(-1px); }
+        .palette-item:active { cursor: grabbing; }
+        .palette-item .icon { font-size: 1.8rem; margin-bottom: 2px; }
+        .palette-item .label { font-size: 0.65rem; font-weight: 600; color: #2c3e50; line-height: 1.2; }
+        .palette-item .hint { font-size: 0.6rem; color: #95a5a6; margin-top: 1px; }
+        .palette-section { margin-top: 10px; }
+        .palette-section h4 { font-size: 0.7rem; color: #7f8c8d; margin-bottom: 4px; text-align: center; }
+
+        /* ===== 中间工作区 ===== */
+        .workspace-wrap {
+            flex: 1;
+            display: flex;
+            flex-direction: column;
+            min-width: 0;
+            background: #eef3f7;
+        }
+        .workspace-container {
+            flex: 1;
+            position: relative;
+            overflow: auto;
+            background:
+                radial-gradient(circle, #d9e4ed 1px, transparent 1px);
+            background-size: 24px 24px;
+            background-color: #eef3f7;
+        }
+        .workspace {
+            width: 1800px;
+            height: 1200px;
+            position: relative;
+        }
+        .workspace-hint {
+            position: absolute;
+            top: 50%;
+            left: 50%;
+            transform: translate(-50%, -50%);
+            color: #bcc7d2;
+            font-size: 1.3rem;
+            font-weight: 700;
+            pointer-events: none;
+            letter-spacing: 2px;
+        }
+
+        /* ===== SVG 连线层 ===== */
+        .wire-layer {
+            position: absolute;
+            top: 0; left: 0;
+            width: 100%; height: 100%;
+            pointer-events: none;
+            z-index: 10;
+        }
+        .wire-layer path {
+            pointer-events: stroke;
+            cursor: pointer;
+        }
+        .wire-layer path:hover { stroke-width: 4 !important; }
+
+        /* ===== 蓝牙无线连接动画 ===== */
+        .bt-wave-layer {
+            position: absolute;
+            top: 0; left: 0;
+            width: 100%; height: 100%;
+            pointer-events: none;
+            z-index: 5;
+        }
+        .bt-wave {
+            animation: btPulse 1.5s ease-in-out infinite;
+        }
+        @keyframes btPulse {
+            0%,100% { opacity: 0.15; }
+            50% { opacity: 0.6; }
+        }
+
+        /* ===== 元件卡片 ===== */
+        .component {
+            position: absolute;
+            background: #fff;
+            border-radius: 12px;
+            box-shadow: 0 3px 12px rgba(0,0,0,0.12);
+            cursor: move;
+            z-index: 20;
+            transition: box-shadow 0.2s;
+        }
+        .component:hover { box-shadow: 0 5px 20px rgba(0,0,0,0.2); z-index: 30; }
+        .component.dragging { box-shadow: 0 10px 30px rgba(0,0,0,0.3); z-index: 50; opacity: 0.9; }
+        .component.selected { box-shadow: 0 0 0 3px #3498db, 0 5px 20px rgba(52,152,219,0.3); }
+        .comp-header {
+            font-size: 0.65rem;
+            font-weight: 700;
+            color: #fff;
+            padding: 5px 8px;
+            border-radius: 12px 12px 0 0;
+            text-align: center;
+            letter-spacing: 0.3px;
+        }
+        .comp-body { position: relative; padding: 2px; display: flex; align-items: center; justify-content: center; }
+        .comp-visual { font-size: 2.2rem; text-align: center; padding: 4px; }
+
+        .comp-visual.led-on {
+            filter: drop-shadow(0 0 12px #f1c40f) brightness(1.5);
+        }
+
+        .bt-chip {
+            display: inline-block;
+            font-size: 0.55rem;
+            background: #3498db;
+            color: #fff;
+            padding: 2px 8px;
+            border-radius: 8px;
+            margin-top: 2px;
+            letter-spacing: 0.5px;
+        }
+
+        /* ===== 引脚 ===== */
+        .pin {
+            position: absolute;
+            width: 13px;
+            height: 13px;
+            background: #f1c40f;
+            border: 2px solid #e67e22;
+            border-radius: 50%;
+            cursor: crosshair;
+            z-index: 40;
+            transform: translate(-50%, -50%);
+        }
+        .pin:hover { background: #e74c3c; border-color: #c0392b; transform: translate(-50%, -50%) scale(1.4); }
+        .pin.connected { background: #2ecc71; border-color: #27ae60; }
+        .pin.highlight { background: #e74c3c; border-color: #c0392b; animation: pinGlow 0.4s ease-in-out infinite; }
+        @keyframes pinGlow {
+            0%,100% { box-shadow: 0 0 0 0 rgba(231,76,60,0.5); }
+            50% { box-shadow: 0 0 0 8px rgba(231,76,60,0); }
+        }
+
+        .pin-label {
+            position: absolute;
+            font-size: 8px;
+            color: #555;
+            white-space: nowrap;
+            pointer-events: none;
+            font-weight: 600;
+        }
+        .pin-label.left  { right: 18px; top: 50%; transform: translateY(-50%); text-align: right; }
+        .pin-label.right { left: 18px; top: 50%; transform: translateY(-50%); text-align: left; }
+        .pin-label.top    { bottom: 18px; left: 50%; transform: translateX(-50%); text-align: center; }
+        .pin-label.bottom { top: 18px; left: 50%; transform: translateX(-50%); text-align: center; }
+
+        /* 各元件配色 */
+        .comp-esp32-a .comp-header { background: #2980b9; }
+        .comp-esp32-b .comp-header { background: #8e44ad; }
+        .comp-led .comp-header { background: #f39c12; }
+        .comp-btn-on .comp-header { background: #27ae60; }
+        .comp-btn-off .comp-header { background: #e74c3c; }
+        .comp-btn-on.pressed { box-shadow: 0 0 25px rgba(39,174,96,0.8) !important; transform: scale(0.93); transition: 0.15s; }
+        .comp-btn-off.pressed { box-shadow: 0 0 25px rgba(231,76,60,0.8) !important; transform: scale(0.93); transition: 0.15s; }
+
+        /* ===== 右侧编程面板 ===== */
+        .code-panel {
+            width: 460px;
+            flex-shrink: 0;
+            background: #f8f9fb;
+            border-left: 2px solid #d0d8e0;
+            display: flex;
+            flex-direction: column;
+            position: relative;
+        }
+        .resize-handle {
+            position: absolute; left: -4px; top: 0; bottom: 0;
+            width: 8px; cursor: ew-resize; z-index: 50; background: transparent;
+        }
+        .resize-handle:hover, .resize-handle:active { background: rgba(52,152,219,0.15); }
+        .code-tabs {
+            display: flex;
+            flex-shrink: 0;
+            background: #2c3e50;
+        }
+        .code-tab {
+            flex: 1;
+            padding: 8px 10px;
+            text-align: center;
+            cursor: pointer;
+            font-size: 0.75rem;
+            font-weight: 700;
+            color: #95a5a6;
+            background: #34495e;
+            border: none;
+            border-bottom: 3px solid transparent;
+            transition: 0.15s;
+            letter-spacing: 0.5px;
+        }
+        .code-tab.active {
+            color: #fff;
+            background: #2c3e50;
+            border-bottom-color: #3498db;
+        }
+        .code-tab:hover { color: #ddd; }
+
+        .code-panel-header {
+            background: #2c3e50;
+            color: #fff;
+            padding: 6px 14px;
+            font-size: 0.75rem;
+            font-weight: 700;
+            text-align: center;
+            letter-spacing: 1px;
+            flex-shrink: 0;
+        }
+        .blockly-wrap {
+            flex: 1;
+            min-height: 300px;
+            position: relative;
+        }
+        .blockly-area {
+            position: absolute;
+            top: 0; left: 0;
+            width: 100%; height: 100%;
+        }
+        .v-resize-handle { height: 6px; background: #d0d8e0; cursor: row-resize; flex-shrink: 0; transition: background 0.15s; }
+        .v-resize-handle:hover, .v-resize-handle.active { background: #3498db; }
+        .code-output-wrap { flex-shrink: 0; overflow: hidden; display: flex; flex-direction: column; }
+        .code-output {
+            flex: 1; min-height: 40px;
+            border-top: 1px solid #d0d8e0;
+            background: #1e1e1e;
+            color: #d4d4d4;
+            font-family: 'Consolas', 'Courier New', monospace;
+            font-size: 0.65rem;
+            padding: 6px 10px;
+            overflow-y: auto;
+            white-space: pre-wrap;
+            line-height: 1.4;
+        }
+        .code-output .label {
+            color: #6a9955;
+            font-weight: 700;
+            display: block;
+            margin-bottom: 2px;
+        }
+        .code-output-mpy {
+            flex: 1; min-height: 40px; border-top: 1px solid #d0d8e0;
+            background: #1a1a2e; color: #b0d0b0; font-family: 'Consolas','Courier New',monospace;
+            font-size: 0.68rem; padding: 6px 10px; overflow-y: auto; white-space: pre-wrap; line-height: 1.35;
+        }
+        .code-output-mpy .label { color: #f0a040; font-weight: 700; display: block; margin-bottom: 2px; }
+        .code-output .log-a { color: #3498db; }
+        .code-output .log-b { color: #9b59b6; }
+
+        /* ===== 帮助弹窗 ===== */
+        .help-overlay {
+            display: none;
+            position: fixed;
+            top: 0; left: 0; right: 0; bottom: 0;
+            background: rgba(0,0,0,0.5);
+            z-index: 999;
+            justify-content: center;
+            align-items: center;
+        }
+        .help-overlay.show { display: flex; }
+        .help-dialog {
+            background: #fff;
+            border-radius: 16px;
+            padding: 24px 28px;
+            max-width: 600px;
+            box-shadow: 0 20px 60px rgba(0,0,0,0.3);
+        }
+        .help-dialog h3 { margin-bottom: 10px; color: #2c3e50; }
+        .help-dialog ul { font-size: 0.82rem; line-height: 1.8; color: #555; margin-bottom: 12px; padding-left: 18px; }
+        .help-dialog button {
+            padding: 7px 24px;
+            border-radius: 20px;
+            border: none;
+            background: #3498db;
+            color: #fff;
+            font-weight: 700;
+            cursor: pointer;
+            font-size: 0.85rem;
+        }
+
+        /* ===== 批改结果弹窗 ===== */
+        .grade-overlay {
+            display: none;
+            position: fixed;
+            top: 0; left: 0; right: 0; bottom: 0;
+            background: rgba(0,0,0,0.5);
+            z-index: 999;
+            justify-content: center;
+            align-items: center;
+        }
+        .grade-overlay.show { display: flex; }
+        .grade-dialog {
+            background: #fff;
+            border-radius: 16px;
+            padding: 20px 28px;
+            max-width: 650px;
+            max-height: 80vh;
+            overflow-y: auto;
+            box-shadow: 0 20px 60px rgba(0,0,0,0.3);
+        }
+        .grade-dialog h3 { text-align: center; margin-bottom: 6px; color: #2c3e50; font-size: 1.1rem; }
+        .grade-total {
+            text-align: center;
+            font-size: 3rem;
+            font-weight: 900;
+            margin: 8px 0;
+        }
+        .grade-total.great { color: #27ae60; }
+        .grade-total.good  { color: #f39c12; }
+        .grade-total.fail  { color: #e74c3c; }
+        .grade-section {
+            margin: 12px 0;
+            padding: 10px 14px;
+            background: #f8f9fb;
+            border-radius: 10px;
+            border-left: 4px solid #3498db;
+        }
+        .grade-section h4 { font-size: 0.9rem; color: #2c3e50; margin-bottom: 6px; }
+        .grade-section .score-bar {
+            font-size: 0.82rem;
+            color: #555;
+            margin-bottom: 6px;
+        }
+        .grade-section .detail-item {
+            font-size: 0.75rem;
+            padding: 2px 0;
+            border-bottom: 1px solid #eee;
+        }
+        .detail-item.pass { color: #27ae60; }
+        .detail-item.fail { color: #e74c3c; }
+        .grade-dialog .btn-close-grade {
+            display: block;
+            margin: 12px auto 0;
+            padding: 8px 30px;
+            border-radius: 20px;
+            border: none;
+            background: #3498db;
+            color: #fff;
+            font-weight: 700;
+            cursor: pointer;
+            font-size: 0.9rem;
+        }
+
+        .context-menu {
+            display: none;
+            position: fixed;
+            background: #fff;
+            border-radius: 8px;
+            box-shadow: 0 8px 30px rgba(0,0,0,0.2);
+            z-index: 200;
+            min-width: 130px;
+            overflow: hidden;
+        }
+        .context-menu.show { display: block; }
+        .context-menu div { padding: 9px 18px; font-size: 0.82rem; cursor: pointer; color: #333; }
+        .context-menu div:hover { background: #eef4fa; }
+        .context-menu div.danger { color: #e74c3c; }
+
+        @media (max-width: 1100px) { .code-panel { width: 360px; } .palette { width: 130px; } }
+        @media (max-width: 800px) {
+            .main-area { flex-direction: column; }
+            .palette { width: 100%; flex-direction: row; display: flex; flex-wrap: wrap; gap: 4px; padding: 4px; overflow-y: visible; }
+            .palette-item { flex: 0 0 auto; width: 70px; padding: 4px 2px; }
+            .palette-item .icon { font-size: 1.3rem; }
+            .palette-item .label { font-size: 0.55rem; }
+            .palette h3 { display: none; }
+            .code-panel { width: 100%; height: 380px; }
+            .workspace-container { height: 300px; }
+        }
+    </style>
+</head>
+<body>
+
+<!-- 顶部工具栏 -->
+<div class="toolbar">
+    <h2>📶 实验四 · 蓝牙智能灯控 — 双主控板 + 积木编程</h2>
+    <span class="sep"></span>
+    <div class="bt-indicator">
+        <span>🔵 蓝牙状态</span>
+        <div class="bt-led" id="btLed"></div>
+        <span id="btStatusText">未连接</span>
+    </div>
+    <span class="sep"></span>
+    <button class="btn-example" onclick="loadExample()" title="加载预设电路和示例积木程序">📋 示例</button>
+    <button class="btn-blank" onclick="clearToBlank()" title="清空电路和积木，让学生从零开始">📝 空白</button>
+    <span class="sep"></span>
+    <button class="btn-run" id="btnRun" title="同时运行两块主控板的程序">▶ 运行程序</button>
+    <button class="btn-stop" id="btnStop" onclick="stopProgram()" title="停止运行">⏹ 停止运行</button>
+    <button class="btn-submit" id="btnSubmit" onclick="submitForGrading()" title="提交实验自动批改">📝 提交批改</button>
+    <button class="btn-autowire" id="btnAutoWire" onclick="autoWire()" title="自动连接所有元器件引脚">🔗 智能连线</button>
+    <span id="simStatus" class="status-badge status-ok" style="display:none;"></span>
+    <span class="sep"></span>
+    <button class="btn-undo" onclick="undoWire()">↩ 撤销连线</button>
+    <button class="btn-clear" onclick="clearAllWires()">🗑 清除连线</button>
+    <button class="btn-reset" onclick="resetCircuit()">🔄 重置电路</button>
+    <a href="主页.html" style="color:#fff;text-decoration:none;padding:5px 12px;border-radius:5px;background:#5d7b8c;font-size:0.78rem;font-weight:600;">🏠 返回主页</a>
+    <button class="btn-help" onclick="showHelp()">❓</button>
+</div>
+
+<!-- 主布局 -->
+<div class="main-area">
+    <!-- 左侧元件库 -->
+    <div class="palette" id="palette">
+        <h3>📦 元件库</h3>
+        <div class="palette-item" draggable="true" data-type="esp32-a">
+            <div class="icon">🎛️</div><div class="label">主控板A</div>
+            <div class="hint">蓝牙发送端</div>
+        </div>
+        <div class="palette-item" draggable="true" data-type="esp32-b">
+            <div class="icon">🎛️</div><div class="label">主控板B</div>
+            <div class="hint">蓝牙接收端</div>
+        </div>
+        <div class="palette-item" draggable="true" data-type="led">
+            <div class="icon">💡</div><div class="label">LED灯模块</div>
+        </div>
+        <div class="palette-section"><h4>— 按钮开关 —</h4></div>
+        <div class="palette-item" draggable="true" data-type="btn-on">
+            <div class="icon">🔘</div><div class="label">开灯按钮</div>
+            <div class="hint">按下发送开灯指令</div>
+        </div>
+        <div class="palette-item" draggable="true" data-type="btn-off">
+            <div class="icon">🔘</div><div class="label">关灯按钮</div>
+            <div class="hint">按下发送关灯指令</div>
+        </div>
+    </div>
+
+    <!-- 中间工作区 -->
+    <div class="workspace-wrap">
+        <div class="workspace-container" id="workspaceContainer">
+            <div class="workspace" id="workspace">
+                <div class="workspace-hint" id="workspaceHint">👆 从左侧拖入元件，点击引脚连线，蓝牙自动配对</div>
+                <svg class="wire-layer" id="wireLayer"></svg>
+                <svg class="bt-wave-layer" id="btWaveLayer"></svg>
+            </div>
+        </div>
+    </div>
+
+    <!-- 右侧编程面板 -->
+    <div class="code-panel" id="codePanel">
+        <div class="resize-handle" id="resizeHandle"></div>
+        <div class="code-tabs">
+            <button class="code-tab active" id="tabA" onclick="switchTab('A')">📡 主控板A · 发送端</button>
+            <button class="code-tab" id="tabB" onclick="switchTab('B')">📥 主控板B · 接收端</button>
+        </div>
+        <div class="blockly-wrap" id="blocklyWrap">
+            <div class="blockly-area" id="blocklyAreaA"></div>
+            <div class="blockly-area" id="blocklyAreaB" style="visibility:hidden; pointer-events:none;"></div>
+        </div>
+        <div class="v-resize-handle" id="vResizeHandle"></div>
+        <div class="code-output-wrap" id="codeOutputWrap">
+            <div class="code-output" id="codeOutput">
+                <span class="label">// JavaScript</span>
+            </div>
+            <div class="code-output-mpy" id="codeOutputMpy">
+                <span class="label"># MicroPython</span>
+            </div>
+        </div>
+    </div>
+
+<!-- 帮助弹窗 -->
+<div class="help-overlay" id="helpOverlay">
+    <div class="help-dialog">
+        <h3>🔧 使用指南 — 实验四 · 蓝牙智能灯控</h3>
+        <ul>
+            <li><b>实验目标：</b>掌握蓝牙无线通信原理，实现两块主控板之间的无线灯控</li>
+            <li><b>拖放元件：</b>从左侧拖入两块主控板和LED灯到工作区</li>
+            <li><b>连接引脚：</b>点击引脚 → 再点击目标引脚 → 自动连线（LED的SIG→主控板B的GPIO25, GND→GND）</li>
+            <li><b>蓝牙配对：</b>两块主控板之间通过蓝牙无线通信，无需物理连线</li>
+            <li><b>切换编程面板：</b>点击「主控板A」或「主控板B」标签切换编程对象</li>
+            <li><b>主控板A编程：</b>编写按钮按下事件→蓝牙连接→发送开/关灯指令的程序</li>
+            <li><b>主控板B编程：</b>编写接收蓝牙指令→判断指令→执行开/关灯操作的程序</li>
+            <li><b>运行程序：</b>点击「▶ 运行程序」部署两块主控板的代码</li>
+            <li><b>触发按钮：</b>双击工作区中的「开灯按钮」或「关灯按钮」触发蓝牙指令</li>
+            <li><b>删除连线：</b>右键连线 → 删除 | <b>删除元件：</b>右键元件 → 删除</li>
+        </ul>
+        <button onclick="hideHelp()">我知道了</button>
+    </div>
+</div>
+
+<!-- 批改结果弹窗 -->
+<div class="grade-overlay" id="gradeOverlay">
+    <div class="grade-dialog" id="gradeDialog"></div>
+</div>
+
+<!-- 右键菜单 -->
+<div class="context-menu" id="contextMenu">
+    <div onclick="deleteSelectedComp()">🗑 删除元件</div>
+</div>
+
+<script>
+if(!localStorage.getItem('iot_user')){alert('请先登录后再进入实验！');window.location.href='主页.html'}
+// ==================== 元件类型定义 ====================
+const COMP_DEFS = {
+    'esp32-a': {
+        name: '主控板A（蓝牙发送端）', cssClass: 'comp-esp32-a', w: 240, h: 195, icon: '🎛️',
+        badge: '📤 蓝牙发送',
+        pins: [
+            { id:'a_3v3',  label:'3.3V',  x:0,  y:25,  side:'left' },
+            { id:'a_gnd',  label:'GND',   x:0,  y:55,  side:'left' },
+            { id:'a_gpio5',label:'GPIO5', x:0,  y:85,  side:'left' },
+            { id:'a_gpio18',label:'GPIO18',x:0, y:115, side:'left' },
+            { id:'a_gpio23',label:'GPIO23',x:240,y:35, side:'right' },
+            { id:'a_gpio25',label:'GPIO25',x:240,y:70, side:'right' },
+            { id:'a_gpio26',label:'GPIO26',x:240,y:105,side:'right' },
+            { id:'a_gpio27',label:'GPIO27',x:240,y:140,side:'right' },
+        ]
+    },
+    'esp32-b': {
+        name: '主控板B（蓝牙接收端）', cssClass: 'comp-esp32-b', w: 240, h: 195, icon: '🎛️',
+        badge: '📥 蓝牙接收',
+        pins: [
+            { id:'b_3v3',  label:'3.3V',  x:0,  y:25,  side:'left' },
+            { id:'b_gnd',  label:'GND',   x:0,  y:55,  side:'left' },
+            { id:'b_gpio5',label:'GPIO5', x:0,  y:85,  side:'left' },
+            { id:'b_gpio18',label:'GPIO18',x:0, y:115, side:'left' },
+            { id:'b_gpio23',label:'GPIO23',x:240,y:35, side:'right' },
+            { id:'b_gpio25',label:'GPIO25',x:240,y:70, side:'right' },
+            { id:'b_gpio26',label:'GPIO26',x:240,y:105,side:'right' },
+            { id:'b_gpio27',label:'GPIO27',x:240,y:140,side:'right' },
+        ]
+    },
+    led: {
+        name: 'LED灯模块', cssClass: 'comp-led', w: 100, h: 100, icon: '💡',
+        pins: [
+            { id:'led_sig', label:'SIG', x:30, y:100, side:'bottom' },
+            { id:'led_gnd', label:'GND', x:70, y:100, side:'bottom' },
+        ]
+    },
+    'btn-on': {
+        name: '开灯按钮', cssClass: 'comp-btn-on', w: 100, h: 95, icon: '🟢',
+        gpio: '25',
+        pins: [
+            { id:'btnon_sig', label:'SIG', x:30, y:95, side:'bottom' },
+            { id:'btnon_gnd', label:'GND', x:70, y:95, side:'bottom' },
+        ]
+    },
+    'btn-off': {
+        name: '关灯按钮', cssClass: 'comp-btn-off', w: 100, h: 95, icon: '🔴',
+        gpio: '26',
+        pins: [
+            { id:'btnoff_sig', label:'SIG', x:30, y:95, side:'bottom' },
+            { id:'btnoff_gnd', label:'GND', x:70, y:95, side:'bottom' },
+        ]
+    },
+};
+
+// ==================== 全局状态 ====================
+let components = [];
+let wires = [];
+let compIdCounter = 0;
+let wireIdCounter = 0;
+let selectedComp = null;
+let wireStart = null;
+let contextTarget = null;
+let isRunning = false;
+let activeBoard = 'A';
+
+const workspace = document.getElementById('workspace');
+const wireLayer = document.getElementById('wireLayer');
+const btWaveLayer = document.getElementById('btWaveLayer');
+const workspaceHint = document.getElementById('workspaceHint');
+const workspaceContainer = document.getElementById('workspaceContainer');
+
+// ==================== 蓝牙仿真状态 ====================
+const btState = {
+    connected: false,
+    lastCommand: null,
+    receiveHandler: null,
+    log: []
+};
+
+// LED 仿真状态
+const simState = {
+    ledOn: false,
+};
+
+// ==================== 创建元件 DOM ====================
+function createComponent(type, x, y) {
+    const def = COMP_DEFS[type];
+    if (!def) return null;
+    const id = 'comp_' + (++compIdCounter);
+
+    const el = document.createElement('div');
+    el.className = 'component ' + def.cssClass;
+    el.id = id;
+    el.style.left = x + 'px';
+    el.style.top = y + 'px';
+    el.style.width = def.w + 'px';
+    el.style.height = def.h + 'px';
+    el.setAttribute('data-compid', id);
+    el.setAttribute('data-type', type);
+
+    let innerHTML = `<div class="comp-header">${def.name}</div><div class="comp-body">`;
+    if (type === 'led') {
+        innerHTML += `<div style="text-align:center;"><div class="comp-visual led-icon" id="ledIcon_${id}">💡</div></div>`;
+    } else {
+        innerHTML += `<div style="text-align:center;"><div class="comp-visual">${def.icon}</div><div class="bt-chip">${def.badge}</div></div>`;
+    }
+    innerHTML += '</div>';
+    el.innerHTML = innerHTML;
+
+    // 创建引脚
+    const pinEls = {};
+    def.pins.forEach(pin => {
+        const pinEl = document.createElement('div');
+        pinEl.className = 'pin';
+        pinEl.id = 'pin_' + id + '_' + pin.id;
+        pinEl.style.left = pin.x + 'px';
+        pinEl.style.top = pin.y + 'px';
+        pinEl.setAttribute('data-compid', id);
+        pinEl.setAttribute('data-pinid', pin.id);
+        pinEl.title = pin.label;
+        const lbl = document.createElement('span');
+        lbl.className = 'pin-label ' + pin.side;
+        lbl.textContent = pin.label;
+        pinEl.appendChild(lbl);
+        pinEl.addEventListener('mousedown', (e) => onPinMouseDown(e, id, pin.id, pinEl));
+        el.appendChild(pinEl);
+        pinEls[pin.id] = pinEl;
+    });
+
+    el.addEventListener('mousedown', (e) => onCompMouseDown(e, id, el));
+    el.addEventListener('contextmenu', (e) => onCompContextMenu(e, id));
+
+    // 按钮元件：单击模拟按下
+    if (type === 'btn-on' || type === 'btn-off') {
+        el.addEventListener('click', (e) => {
+            e.preventDefault();
+            e.stopPropagation();
+            if (isRunning) {
+                simulateButtonPress(comp);
+            } else {
+                updateCodeOutput('⚠ 请先点击「▶ 运行程序」启动程序', 'SYS');
+            }
+        });
+        el.style.cursor = 'pointer';
+    }
+
+    workspace.appendChild(el);
+
+    const comp = { id, type, x, y, el, pinEls };
+    components.push(comp);
+    updateHint();
+    updateBtVisuals();
+    return comp;
+}
+
+// ==================== 元件拖动 ====================
+function onCompMouseDown(e, compId, el) {
+    if (e.target.classList.contains('pin')) return;
+    if (e.button !== 0) return;
+    e.preventDefault();
+    selectComponent(compId);
+    const comp = components.find(c => c.id === compId);
+    if (!comp) return;
+    const startX = e.clientX, startY = e.clientY;
+    const origX = comp.x, origY = comp.y;
+    el.classList.add('dragging');
+    function onMove(ev) {
+        comp.x = Math.max(0, origX + ev.clientX - startX);
+        comp.y = Math.max(0, origY + ev.clientY - startY);
+        el.style.left = comp.x + 'px';
+        el.style.top = comp.y + 'px';
+        updateAllWires();
+        updateBtVisuals();
+    }
+    function onUp() {
+        el.classList.remove('dragging');
+        document.removeEventListener('mousemove', onMove);
+        document.removeEventListener('mouseup', onUp);
+    }
+    document.addEventListener('mousemove', onMove);
+    document.addEventListener('mouseup', onUp);
+}
+
+function selectComponent(compId) {
+    components.forEach(c => c.el.classList.remove('selected'));
+    selectedComp = components.find(c => c.id === compId);
+    if (selectedComp) selectedComp.el.classList.add('selected');
+}
+
+// ==================== 引脚连线 ====================
+function onPinMouseDown(e, compId, pinId, pinEl) {
+    e.preventDefault();
+    e.stopPropagation();
+    if (wireStart) {
+        if (wireStart.compId === compId && wireStart.pinId === pinId) {
+            cancelWireStart();
+            return;
+        }
+        addWire(wireStart.compId, wireStart.pinId, compId, pinId);
+        cancelWireStart();
+        return;
+    }
+    wireStart = { compId, pinId, pinEl };
+    pinEl.classList.add('highlight');
+}
+
+function cancelWireStart() {
+    if (wireStart) { wireStart.pinEl.classList.remove('highlight'); wireStart = null; }
+}
+
+function addWire(fromCompId, fromPinId, toCompId, toPinId) {
+    const exists = wires.find(w =>
+        (w.fromCompId === fromCompId && w.fromPinId === fromPinId &&
+         w.toCompId === toCompId && w.toPinId === toPinId) ||
+        (w.fromCompId === toCompId && w.fromPinId === toPinId &&
+         w.toCompId === fromCompId && w.toPinId === fromPinId)
+    );
+    if (exists) return;
+    const fromComp = components.find(c => c.id === fromCompId);
+    const toComp = components.find(c => c.id === toCompId);
+    if (!fromComp || !toComp) return;
+
+    const path = document.createElementNS('http://www.w3.org/2000/svg', 'path');
+    path.setAttribute('stroke', '#e74c3c');
+    path.setAttribute('stroke-width', '2.5');
+    path.setAttribute('fill', 'none');
+    path.setAttribute('stroke-linecap', 'round');
+    path.setAttribute('data-wireid', 'wire_' + (wireIdCounter + 1));
+    path.style.pointerEvents = 'stroke';
+    path.addEventListener('contextmenu', (e) => onWireContextMenu(e, 'wire_' + (wireIdCounter + 1)));
+    wireLayer.appendChild(path);
+
+    const wire = { id: 'wire_' + (++wireIdCounter), fromCompId, fromPinId, toCompId, toPinId, pathEl: path };
+    wires.push(wire);
+
+    if (fromComp.pinEls[fromPinId]) fromComp.pinEls[fromPinId].classList.add('connected');
+    if (toComp.pinEls[toPinId]) toComp.pinEls[toPinId].classList.add('connected');
+
+    updateWirePath(wire);
+}
+
+function updateWirePath(wire) {
+    const fromComp = components.find(c => c.id === wire.fromCompId);
+    const toComp = components.find(c => c.id === wire.toCompId);
+    if (!fromComp || !toComp) return;
+    const fromDef = COMP_DEFS[fromComp.type];
+    const toDef = COMP_DEFS[toComp.type];
+    const fromPin = fromDef.pins.find(p => p.id === wire.fromPinId);
+    const toPin = toDef.pins.find(p => p.id === wire.toPinId);
+    if (!fromPin || !toPin) return;
+    const x1 = fromComp.x + fromPin.x, y1 = fromComp.y + fromPin.y;
+    const x2 = toComp.x + toPin.x, y2 = toComp.y + toPin.y;
+    const dx = Math.abs(x2 - x1) * 0.5;
+    const d = `M ${x1} ${y1} C ${x1 + dx} ${y1}, ${x2 - dx} ${y2}, ${x2} ${y2}`;
+    wire.pathEl.setAttribute('d', d);
+}
+
+function updateAllWires() { wires.forEach(w => updateWirePath(w)); }
+
+function removeWire(wireId) {
+    const idx = wires.findIndex(w => w.id === wireId);
+    if (idx === -1) return;
+    const wire = wires[idx];
+    wire.pathEl.remove();
+    const hasOtherWire = (cid, pid, excludeId) =>
+        wires.some(w => w.id !== excludeId &&
+            ((w.fromCompId === cid && w.fromPinId === pid) ||
+             (w.toCompId === cid && w.toPinId === pid)));
+    const fComp = components.find(c => c.id === wire.fromCompId);
+    const tComp = components.find(c => c.id === wire.toCompId);
+    if (fComp && fComp.pinEls[wire.fromPinId] && !hasOtherWire(wire.fromCompId, wire.fromPinId, wireId))
+        fComp.pinEls[wire.fromPinId].classList.remove('connected');
+    if (tComp && tComp.pinEls[wire.toPinId] && !hasOtherWire(wire.toCompId, wire.toPinId, wireId))
+        tComp.pinEls[wire.toPinId].classList.remove('connected');
+    wires.splice(idx, 1);
+}
+
+function undoWire() { if (wires.length > 0) removeWire(wires[wires.length - 1].id); }
+
+function clearAllWires() {
+    if (wires.length === 0) return;
+    if (!confirm('确定要清除所有连线吗？')) return;
+    while (wires.length > 0) removeWire(wires[0].id);
+}
+
+function resetCircuit() {
+    if (!confirm('确定要重置电路和仿真状态吗？这将清除所有连线并重建电路。')) return;
+    while (wires.length > 0) removeWire(wires[0].id);
+    components.forEach(c => c.el.remove());
+    components = [];
+    selectedComp = null;
+    compIdCounter = 0;
+    wireIdCounter = 0;
+    resetSimState();
+    presetCircuit();
+}
+
+function fullBtReset() {
+    btState.connected = false;
+    btState.lastCommand = null;
+    btState.receiveHandler = null;
+    Object.keys(btnPressHandlers).forEach(k => delete btnPressHandlers[k]);
+    updateBtIndicator();
+    updateBtVisuals();
+}
+
+function clearToBlank() {
+    if (components.length > 0 || wires.length > 0) {
+        if (!confirm('确定要清空所有电路和积木吗？学生将从头开始搭建。')) return;
+    }
+    while (wires.length > 0) removeWire(wires[0].id);
+    components.forEach(c => c.el.remove());
+    components = [];
+    selectedComp = null;
+    compIdCounter = 0;
+    wireIdCounter = 0;
+    resetSimState();
+    fullBtReset();
+    if (workspaceA) workspaceA.clear();
+    if (workspaceB) workspaceB.clear();
+    updateHint();
+    document.getElementById('codeOutput').innerHTML = '<span class="label">// 运行日志将显示在这里</span>';
+    document.getElementById('btnSubmit').style.display = '';
+    document.getElementById('btnAutoWire').style.display = '';
+}
+
+function loadExample() {
+    if (components.length > 0 || wires.length > 0) {
+        if (!confirm('确定要加载示例电路吗？当前电路和积木将被替换。')) return;
+    }
+    while (wires.length > 0) removeWire(wires[0].id);
+    components.forEach(c => c.el.remove());
+    components = [];
+    selectedComp = null;
+    compIdCounter = 0;
+    wireIdCounter = 0;
+    resetSimState();
+    if (workspaceA) workspaceA.clear();
+    if (workspaceB) workspaceB.clear();
+    presetCircuit();
+    if (workspaceA) loadDemoProgramA();
+    if (workspaceB) loadDemoProgramB();
+    updateHint();
+    document.getElementById('codeOutput').innerHTML = '<span class="label">// 运行日志将显示在这里</span>';
+    document.getElementById('btnSubmit').style.display = 'none';
+    document.getElementById('btnAutoWire').style.display = 'none';
+}
+
+// ==================== 右键菜单 ====================
+function onCompContextMenu(e, compId) {
+    e.preventDefault();
+    contextTarget = { type: 'comp', id: compId };
+    const menu = document.getElementById('contextMenu');
+    menu.innerHTML = '<div onclick="deleteSelectedComp()">🗑 删除元件</div>';
+    menu.style.left = e.clientX + 'px'; menu.style.top = e.clientY + 'px';
+    menu.classList.add('show');
+}
+
+function onWireContextMenu(e, wireId) {
+    e.preventDefault(); e.stopPropagation();
+    contextTarget = { type: 'wire', id: wireId };
+    const menu = document.getElementById('contextMenu');
+    menu.innerHTML = '<div onclick="deleteSelectedWire()">✂ 删除连线</div>';
+    menu.style.left = e.clientX + 'px'; menu.style.top = e.clientY + 'px';
+    menu.classList.add('show');
+}
+
+function deleteSelectedComp() {
+    if (!contextTarget || contextTarget.type !== 'comp') return;
+    const compId = contextTarget.id;
+    wires.filter(w => w.fromCompId === compId || w.toCompId === compId).forEach(w => removeWire(w.id));
+    const idx = components.findIndex(c => c.id === compId);
+    if (idx !== -1) { components[idx].el.remove(); components.splice(idx, 1); }
+    if (selectedComp && selectedComp.id === compId) selectedComp = null;
+    contextTarget = null; hideContextMenu(); updateHint(); updateBtVisuals();
+}
+
+function deleteSelectedWire() {
+    if (!contextTarget || contextTarget.type !== 'wire') return;
+    removeWire(contextTarget.id);
+    contextTarget = null; hideContextMenu();
+}
+
+function hideContextMenu() { document.getElementById('contextMenu').classList.remove('show'); }
+
+document.addEventListener('click', (e) => {
+    if (!e.target.closest('.context-menu')) hideContextMenu();
+    if (!e.target.closest('.pin') && wireStart) cancelWireStart();
+    if (!e.target.closest('.component') && !e.target.closest('.palette-item') && !e.target.closest('button')) {
+        components.forEach(c => c.el.classList.remove('selected'));
+        selectedComp = null;
+    }
+});
+
+// ==================== 从元件库拖入 ====================
+document.querySelectorAll('.palette-item').forEach(item => {
+    item.addEventListener('dragstart', (e) => {
+        e.dataTransfer.setData('text/plain', item.getAttribute('data-type'));
+        item.style.opacity = '0.5';
+    });
+    item.addEventListener('dragend', (e) => { item.style.opacity = '1'; });
+    item.addEventListener('dblclick', () => {
+        const type = item.getAttribute('data-type');
+        const def = COMP_DEFS[type];
+        const cr = workspaceContainer.getBoundingClientRect();
+        const cx = cr.width / 2 + workspaceContainer.scrollLeft - def.w / 2;
+        const cy = cr.height / 2 + workspaceContainer.scrollTop - def.h / 2;
+        createComponent(type, Math.max(0, cx), Math.max(0, cy));
+    });
+});
+
+workspaceContainer.addEventListener('dragover', (e) => { e.preventDefault(); e.dataTransfer.dropEffect = 'copy'; });
+workspaceContainer.addEventListener('drop', (e) => {
+    e.preventDefault();
+    const type = e.dataTransfer.getData('text/plain');
+    if (!type || !COMP_DEFS[type]) return;
+    const cr = workspaceContainer.getBoundingClientRect();
+    const x = e.clientX - cr.left + workspaceContainer.scrollLeft - COMP_DEFS[type].w / 2;
+    const y = e.clientY - cr.top + workspaceContainer.scrollTop - COMP_DEFS[type].h / 2;
+    createComponent(type, Math.max(0, x), Math.max(0, y));
+});
+
+function updateHint() { workspaceHint.style.display = components.length === 0 ? 'block' : 'none'; }
+
+// ==================== 蓝牙视觉效果 ====================
+function updateBtVisuals() {
+    // 清除旧的蓝牙波浪
+    while (btWaveLayer.firstChild) btWaveLayer.removeChild(btWaveLayer.firstChild);
+
+    const boardA = components.find(c => c.type === 'esp32-a');
+    const boardB = components.find(c => c.type === 'esp32-b');
+
+    if (boardA && boardB) {
+        const defA = COMP_DEFS['esp32-a'];
+        const defB = COMP_DEFS['esp32-b'];
+        // 计算两块板中心位置
+        const cx1 = boardA.x + defA.w / 2;
+        const cy1 = boardA.y + defA.h / 2;
+        const cx2 = boardB.x + defB.w / 2;
+        const cy2 = boardB.y + defB.h / 2;
+
+        // 绘制虚线表示蓝牙无线连接
+        const line = document.createElementNS('http://www.w3.org/2000/svg', 'line');
+        line.setAttribute('x1', cx1);
+        line.setAttribute('y1', cy1);
+        line.setAttribute('x2', cx2);
+        line.setAttribute('y2', cy2);
+        line.setAttribute('stroke', btState.connected ? '#2ecc71' : '#3498db');
+        line.setAttribute('stroke-width', '2');
+        line.setAttribute('stroke-dasharray', '10,6');
+        line.setAttribute('opacity', '0.6');
+        if (btState.connected) line.classList.add('bt-wave');
+        btWaveLayer.appendChild(line);
+
+        // 蓝牙图标
+        const mx = (cx1 + cx2) / 2;
+        const my = (cy1 + cy2) / 2;
+        const btIcon = document.createElementNS('http://www.w3.org/2000/svg', 'text');
+        btIcon.setAttribute('x', mx - 12);
+        btIcon.setAttribute('y', my + 5);
+        btIcon.setAttribute('font-size', '18');
+        btIcon.setAttribute('fill', btState.connected ? '#2ecc71' : '#3498db');
+        btIcon.textContent = '📶';
+        btWaveLayer.appendChild(btIcon);
+    }
+}
+
+function updateBtIndicator() {
+    const led = document.getElementById('btLed');
+    const text = document.getElementById('btStatusText');
+    if (btState.connected) {
+        led.classList.add('connected');
+        text.textContent = '已连接';
+    } else {
+        led.classList.remove('connected');
+        text.textContent = '未连接';
+    }
+}
+
+// ==================== 仿真视觉更新 ====================
+function resetSimState() {
+    simState.ledOn = false;
+    // 不重置蓝牙连接状态和处理器，保持跨循环持久
+    applySimVisuals();
+}
+
+function applySimVisuals() {
+    components.forEach(c => {
+        if (c.type === 'led') {
+            const vis = c.el.querySelector('.led-icon');
+            if (vis) {
+                vis.classList.toggle('led-on', simState.ledOn);
+                vis.textContent = simState.ledOn ? '🌟' : '💡';
+            }
+        }
+    });
+
+    const badge = document.getElementById('simStatus');
+    if (simState.ledOn) {
+        badge.textContent = '💡 灯已开';
+        badge.className = 'status-badge status-ok';
+        badge.style.display = 'inline';
+    } else {
+        badge.style.display = 'none';
+    }
+}
+
+function updateCodeOutput(msg, source) {
+    const el = document.getElementById('codeOutput');
+    const prefix = source === 'A' ? 'log-a' : (source === 'B' ? 'log-b' : '');
+    const lines = el.textContent.split('\n').filter(l => l.trim() && !l.startsWith('//'));
+    const cls = prefix ? `<span class="${prefix}">` : '';
+    const clsEnd = prefix ? '</span>' : '';
+    lines.push(`${cls}[${new Date().toLocaleTimeString()}]${clsEnd} ${msg}`);
+    if (lines.length > 15) lines.splice(0, lines.length - 15);
+    el.innerHTML = '<span class="label">// 运行日志</span>' + lines.join('\n');
+    el.scrollTop = el.scrollHeight;
+}
+
+// ==================== 蓝牙仿真引擎 ====================
+function btConnect() {
+    btState.connected = true;
+    updateBtIndicator();
+    updateBtVisuals();
+    updateCodeOutput('🔵 蓝牙已连接', 'SYS');
+}
+
+function btDisconnect() {
+    btState.connected = false;
+    updateBtIndicator();
+    updateBtVisuals();
+    updateCodeOutput('🔴 蓝牙已断开', 'SYS');
+}
+
+function btSend(command) {
+    if (!btState.connected) {
+        updateCodeOutput('⚠ 蓝牙未连接，无法发送指令: ' + command, 'A');
+        return;
+    }
+    btState.lastCommand = command;
+    updateCodeOutput('📤 蓝牙发送指令: ' + (command === 'ON' ? '开灯' : '关灯'), 'A');
+
+    // 触发接收端的处理器
+    if (btState.receiveHandler) {
+        setTimeout(() => {
+            btState.receiveHandler(command);
+        }, 300);
+    } else {
+        // 兜底：无处理器时直接控制灯（方便演示和调试）
+        updateCodeOutput('⚠ 主控板B 未注册蓝牙接收处理器，直接控制LED', 'SYS');
+        setTimeout(() => {
+            simState.ledOn = (command === 'ON');
+            applySimVisuals();
+            updateCodeOutput('💡 LED ' + (command === 'ON' ? '开灯' : '关灯') + '（直接模式）', 'SYS');
+        }, 300);
+    }
+}
+
+function btRegisterHandler(handler) {
+    btState.receiveHandler = handler;
+    updateCodeOutput('📥 主控板B 蓝牙接收处理器已就绪', 'B');
+}
+
+function btGetCommand() {
+    return btState.lastCommand || '';
+}
+
+// 按钮按下仿真
+const btnPressHandlers = {}; // { '25': handlerFn, '26': handlerFn }
+
+function simulateButtonPress(comp) {
+    const def = COMP_DEFS[comp.type];
+    if (!def || !def.gpio) return;
+
+    // 视觉反馈
+    comp.el.classList.add('pressed');
+    setTimeout(() => comp.el.classList.remove('pressed'), 300);
+
+    const gpio = def.gpio;
+    updateCodeOutput('🔘 ' + def.name + ' 被按下 (GPIO' + gpio + ')', 'A');
+
+    // 自动连接蓝牙
+    if (!btState.connected) {
+        btConnect();
+    }
+
+    // 触发对应GPIO的处理器
+    if (btnPressHandlers[gpio]) {
+        btnPressHandlers[gpio]();
+    } else {
+        // 兜底：无处理器时直接发送指令（方便快速测试）
+        const cmd = comp.type === 'btn-on' ? 'ON' : 'OFF';
+        btSend(cmd);
+    }
+}
+
+function btOnButtonPress(gpio, handler) {
+    btnPressHandlers[gpio] = handler;
+    updateCodeOutput('📥 已注册 GPIO' + gpio + ' 按钮处理器', 'A');
+}
+
+// ==================== 仿真 API（积木代码调用） ====================
+const simAPI_A = {
+    async btConnect() { btConnect(); },
+    async btSendOn() { btSend('ON'); },
+    async btSendOff() { btSend('OFF'); },
+    async wait(seconds) {
+        updateCodeOutput('等待 ' + seconds + ' 秒...', 'A');
+        await sleep(seconds * 1000);
+    },
+};
+
+const simAPI_B = {
+    async ledOn() {
+        simState.ledOn = true;
+        applySimVisuals();
+        updateCodeOutput('💡 LED 开灯', 'B');
+    },
+    async ledOff() {
+        simState.ledOn = false;
+        applySimVisuals();
+        updateCodeOutput('💡 LED 关灯', 'B');
+    },
+    async wait(seconds) {
+        updateCodeOutput('等待 ' + seconds + ' 秒...', 'B');
+        await sleep(seconds * 1000);
+    },
+};
+
+function sleep(ms) { return new Promise(resolve => setTimeout(resolve, ms)); }
+
+// ==================== 编程面板切换 ====================
+function switchTab(board) {
+    activeBoard = board;
+    document.getElementById('tabA').classList.toggle('active', board === 'A');
+    document.getElementById('tabB').classList.toggle('active', board === 'B');
+
+    const areaA = document.getElementById('blocklyAreaA');
+    const areaB = document.getElementById('blocklyAreaB');
+
+    if (board === 'A') {
+        areaA.style.visibility = 'visible';
+        areaA.style.pointerEvents = 'auto';
+        areaB.style.visibility = 'hidden';
+        areaB.style.pointerEvents = 'none';
+        if (workspaceA) Blockly.svgResize(workspaceA);
+    } else {
+        areaB.style.visibility = 'visible';
+        areaB.style.pointerEvents = 'auto';
+        areaA.style.visibility = 'hidden';
+        areaA.style.pointerEvents = 'none';
+        if (workspaceB) Blockly.svgResize(workspaceB);
+    }
+}
+
+// ==================== Blockly 积木编程 ====================
+let workspaceA = null;
+let workspaceB = null;
+
+// ===== 自定义积木定义 =====
+const BT_BLOCK_DEFS = [
+    // ---- 主控板A 积木 ----
+    {
+        type: 'bt_a_connect',
+        message0: '🔵 蓝牙连接',
+        previousStatement: null, nextStatement: null,
+        colour: 230,
+        tooltip: '主控板A 开启蓝牙并连接到主控板B',
+    },
+    {
+        type: 'bt_a_send_on',
+        message0: '📤 发送开灯指令',
+        previousStatement: null, nextStatement: null,
+        colour: 120,
+        tooltip: '通过蓝牙向主控板B发送开灯指令',
+    },
+    {
+        type: 'bt_a_send_off',
+        message0: '📤 发送关灯指令',
+        previousStatement: null, nextStatement: null,
+        colour: 0,
+        tooltip: '通过蓝牙向主控板B发送关灯指令',
+    },
+    {
+        type: 'bt_a_on_btn',
+        message0: '🔘 当按钮被按下时 GPIO %1',
+        args0: [{ type: 'field_dropdown', name: 'GPIO', options: [['GPIO25 (开灯按钮)', '25'], ['GPIO26 (关灯按钮)', '26']] }],
+        message1: '%1',
+        args1: [{ type: 'input_statement', name: 'DO' }],
+        colour: 230,
+        tooltip: '当连接到指定GPIO引脚的按钮被按下时执行',
+    },
+    // ---- 主控板B 积木 ----
+    {
+        type: 'bt_b_on_receive',
+        message0: '📥 当蓝牙收到指令时',
+        message1: '%1',
+        args1: [{ type: 'input_statement', name: 'DO' }],
+        colour: 160,
+        tooltip: '主控板B 通过蓝牙接收到指令时执行以下程序',
+    },
+    {
+        type: 'bt_b_command',
+        message0: '收到的指令',
+        output: 'String',
+        colour: 160,
+        tooltip: '获取通过蓝牙接收到的指令内容（ON或OFF）',
+    },
+    {
+        type: 'bt_b_led_on',
+        message0: '💡 开灯',
+        previousStatement: null, nextStatement: null,
+        colour: 120,
+        tooltip: '点亮LED灯',
+    },
+    {
+        type: 'bt_b_led_off',
+        message0: '💡 关灯',
+        previousStatement: null, nextStatement: null,
+        colour: 0,
+        tooltip: '熄灭LED灯',
+    },
+    // ---- 公用积木 ----
+    {
+        type: 'wait_sec',
+        message0: '⏱ 等待 %1 秒',
+        args0: [{ type: 'field_number', name: 'DURATION', value: 1, min: 0.1, max: 10, precision: 0.1 }],
+        previousStatement: null, nextStatement: null,
+        colour: 330,
+        tooltip: '程序暂停执行指定的秒数',
+    },
+];
+
+// 注册积木定义
+Blockly.Blocks = Blockly.Blocks || {};
+BT_BLOCK_DEFS.forEach(def => {
+    Blockly.Blocks[def.type] = {
+        init: function() {
+            this.jsonInit(def);
+        }
+    };
+});
+
+// ===== JavaScript 代码生成器 =====
+// text_join 积木块定义（支持动态增减拼接项）
+Blockly.Blocks['text_join'] = {
+  init: function() {
+    this.itemCount_ = 2;
+    this.updateShape_();
+    this.setOutput(true, 'String');
+    this.setStyle('text_blocks');
+    this.setTooltip('将多个文本或数字拼接成一段文本');
+    this.setMutator(new Blockly.Mutator(['text_create_join_item']));
+  },
+  mutationToDom: function() { var c = Blockly.utils.xml.createElement('mutation'); c.setAttribute('items', this.itemCount_); return c; },
+  domToMutation: function(xml) { this.itemCount_ = parseInt(xml.getAttribute('items'), 10) || 2; this.updateShape_(); },
+  updateShape_: function() {
+    for (var i = 0; i < this.itemCount_; i++) {
+      if (!this.getInput('ADD' + i)) {
+        var inp = this.appendValueInput('ADD' + i).setCheck(['String','Number']);
+        if (i === 0) inp.appendField('创建文本');
+      }
+    }
+    for (var i = this.itemCount_; this.getInput('ADD' + i); i++) this.removeInput('ADD' + i);
+  },
+  decompose: function(workspace) {
+    var containerBlock = workspace.newBlock('text_create_join_container');
+    containerBlock.initSvg();
+    var connection = containerBlock.getInput('STACK').connection;
+    for (var i = 0; i < this.itemCount_; i++) {
+      var itemBlock = workspace.newBlock('text_create_join_item');
+      itemBlock.initSvg();
+      connection.connect(itemBlock.previousConnection);
+      connection = itemBlock.nextConnection;
+    }
+    return containerBlock;
+  },
+  compose: function(containerBlock) {
+    var itemBlock = containerBlock.getInputTargetBlock('STACK');
+    var connections = [];
+    while (itemBlock) {
+      connections.push(itemBlock.valueConnection_);
+      itemBlock = itemBlock.nextConnection && itemBlock.nextConnection.targetBlock();
+    }
+    this.itemCount_ = Math.max(2, connections.length);
+    this.updateShape_();
+    for (var i = 0; i < this.itemCount_; i++) {
+      if (connections[i]) this.getInput('ADD' + i).connection.connect(connections[i]);
+    }
+  },
+  saveConnections: function(containerBlock) {
+    var itemBlock = containerBlock.getInputTargetBlock('STACK');
+    var i = 0;
+    while (itemBlock) {
+      var input = this.getInput('ADD' + i);
+      itemBlock.valueConnection_ = input && input.connection.targetConnection;
+      i++;
+      itemBlock = itemBlock.nextConnection && itemBlock.nextConnection.targetBlock();
+    }
+  }
+};
+// mutator 辅助积木
+Blockly.Blocks['text_create_join_container'] = {
+  init: function() {
+    this.setStyle('text_blocks');
+    this.appendDummyInput().appendField('创建文本，内容');
+    this.appendStatementInput('STACK');
+    this.setTooltip('添加、删除或重新排列文本项');
+    this.contextMenu = false;
+  }
+};
+Blockly.Blocks['text_create_join_item'] = {
+  init: function() {
+    this.setStyle('text_blocks');
+    this.appendDummyInput().appendField('文本项');
+    this.setPreviousStatement(true);
+    this.setNextStatement(true);
+    this.setTooltip('一个文本拼接项');
+    this.contextMenu = false;
+  }
+};
+
+
+// text 单文本积木块定义
+Blockly.Blocks['text'] = {
+  init: function() {
+    this.setStyle('text_blocks');
+    this.appendDummyInput().appendField(new Blockly.FieldTextInput('Hello'), 'TEXT');
+    this.setOutput(true, 'String');
+    this.setTooltip('输入一段文本');
+  }
+};
+Blockly.Blocks['text_equals'] = {
+  init: function() {
+    this.setStyle('text_blocks');
+    this.appendValueInput('A').setCheck('String');
+    this.appendValueInput('B').setCheck('String').appendField('=');
+    this.setOutput(true, 'Boolean');
+    this.setTooltip('比较两个文本是否相等');
+  }
+};
+
+Blockly.JavaScript = Blockly.JavaScript || {};
+Blockly.JavaScript['text'] = function(block) {
+  return [JSON.stringify(block.getFieldValue('TEXT') || ''), Blockly.JavaScript.ORDER_ATOMIC];
+};
+Blockly.JavaScript['text_equals'] = function(block) {
+  var a = Blockly.JavaScript.valueToCode(block, 'A', Blockly.JavaScript.ORDER_NONE) || "''";
+  var b = Blockly.JavaScript.valueToCode(block, 'B', Blockly.JavaScript.ORDER_NONE) || "''";
+  return [a + ' == ' + b, Blockly.JavaScript.ORDER_RELATIONAL];
+};
+// 主控板A 代码生成
+Blockly.JavaScript['bt_a_on_btn'] = function(block) {
+    const gpio = block.getFieldValue('GPIO');
+    const statements = Blockly.JavaScript.statementToCode(block, 'DO');
+    return 'btOnButtonPress("' + gpio + '", async function() {\n' + statements + '});\n';
+};
+Blockly.JavaScript['bt_a_connect'] = function(block) {
+    return 'await simAPI_A.btConnect();\n';
+};
+Blockly.JavaScript['bt_a_send_on'] = function(block) {
+    return 'await simAPI_A.btSendOn();\n';
+};
+Blockly.JavaScript['bt_a_send_off'] = function(block) {
+    return 'await simAPI_A.btSendOff();\n';
+};
+
+// 主控板B 代码生成
+Blockly.JavaScript['bt_b_on_receive'] = function(block) {
+    const statements = Blockly.JavaScript.statementToCode(block, 'DO');
+    return '// --- 主控板B 蓝牙接收处理器 ---\n' +
+        'btRegisterHandler(async function(command) {\n' +
+        statements +
+        '});\n';
+};
+Blockly.JavaScript['bt_b_command'] = function(block) {
+    return ['command', Blockly.JavaScript.ORDER_NONE];
+};
+Blockly.JavaScript['bt_b_led_on'] = function(block) {
+    return 'await simAPI_B.ledOn();\n';
+};
+Blockly.JavaScript['bt_b_led_off'] = function(block) {
+    return 'await simAPI_B.ledOff();\n';
+};
+
+// 公用
+Blockly.JavaScript['wait_sec'] = function(block) {
+    const duration = block.getFieldValue('DURATION');
+    return 'await simAPI_A.wait(' + duration + ');\n';
+};
+
+// ===== MicroPython 代码生成器 =====
+Blockly.MicroPython = Blockly.MicroPython || {};
+Blockly.MicroPython.ORDER_ATOMIC = 0;
+Blockly.MicroPython.ORDER_FUNCTION_CALL = 1;
+Blockly.MicroPython.ORDER_NONE = 99;
+
+Blockly.MicroPython['bt_a_on_btn'] = function(b) {
+    return '# GPIO' + b.getFieldValue('GPIO') + ' button handler\n' + Blockly.MicroPython.statementToCode(b, 'DO');
+};
+Blockly.MicroPython['bt_a_connect'] = function() { return 'bt.connect()\n'; };
+Blockly.MicroPython['bt_a_send_on'] = function() { return 'bt.send("ON")\n'; };
+Blockly.MicroPython['bt_a_send_off'] = function() { return 'bt.send("OFF")\n'; };
+Blockly.MicroPython['bt_b_on_receive'] = function(b) {
+    return '# BT receive handler\n' + Blockly.MicroPython.statementToCode(b, 'DO');
+};
+Blockly.MicroPython['bt_b_command'] = function() { return ['cmd', Blockly.MicroPython.ORDER_ATOMIC]; };
+Blockly.MicroPython['bt_b_led_on'] = function() { return 'led.on()\n'; };
+Blockly.MicroPython['bt_b_led_off'] = function() { return 'led.off()\n'; };
+Blockly.MicroPython['wait_sec'] = function(b) { return 'time.sleep(' + b.getFieldValue('DURATION') + ')\n'; };
+Blockly.MicroPython['controls_if'] = function(b) {
+    var code = '', n = 0;
+    if (Blockly.MicroPython.valueToCode(b, 'IF' + n, Blockly.MicroPython.ORDER_NONE)) {
+        code += 'if ' + (Blockly.MicroPython.valueToCode(b, 'IF' + n, Blockly.MicroPython.ORDER_NONE) || 'False') + ':\n';
+        code += Blockly.MicroPython.statementToCode(b, 'DO' + n) || '  pass\n';
+        n++;
+    }
+    while (b.getInput('IF' + n)) {
+        code += 'elif ' + (Blockly.MicroPython.valueToCode(b, 'IF' + n, Blockly.MicroPython.ORDER_NONE) || 'False') + ':\n';
+        code += Blockly.MicroPython.statementToCode(b, 'DO' + n) || '  pass\n';
+        n++;
+    }
+    if (b.getInput('ELSE')) {
+        code += 'else:\n' + (Blockly.MicroPython.statementToCode(b, 'ELSE') || '  pass\n');
+    }
+    return code;
+};
+Blockly.MicroPython['logic_compare'] = function(b) {
+    var a = Blockly.MicroPython.valueToCode(b, 'A', Blockly.MicroPython.ORDER_NONE) || '0';
+    var c = Blockly.MicroPython.valueToCode(b, 'B', Blockly.MicroPython.ORDER_NONE) || '0';
+    var ops = {'EQ':'==','NEQ':'!=','LT':'<','LTE':'<=','GT':'>','GTE':'>='};
+    return [a + ' ' + (ops[b.getFieldValue('OP')] || '==') + ' ' + c, Blockly.MicroPython.ORDER_RELATIONAL];
+};
+Blockly.MicroPython['text'] = function(b) {
+    return ["'" + (b.getFieldValue('TEXT') || '').replace(/'/g, "\\'") + "'", Blockly.MicroPython.ORDER_ATOMIC];
+};
+Blockly.MicroPython['text_equals'] = function(b) {
+    var a = Blockly.MicroPython.valueToCode(b, 'A', Blockly.MicroPython.ORDER_NONE) || "''";
+    var c = Blockly.MicroPython.valueToCode(b, 'B', Blockly.MicroPython.ORDER_NONE) || "''";
+    return [a + ' == ' + c, Blockly.MicroPython.ORDER_RELATIONAL];
+};
+Blockly.MicroPython['math_number'] = function(b) {
+    return [b.getFieldValue('NUM') || '0', Blockly.MicroPython.ORDER_ATOMIC];
+};
+Blockly.MicroPython.statementToCode = function(b, name) {
+    var t = b.getInputTargetBlock(name);
+    if (!t) return '';
+    var c = this.blockToCode(t);
+    return typeof c === 'string' ? c : (c[0] + '\n');
+};
+Blockly.MicroPython.valueToCode = function(b, name, order) {
+    var t = b.getInputTargetBlock(name);
+    if (!t) return null;
+    var c = this.blockToCode(t);
+    return typeof c === 'string' ? c : c[0];
+};
+
+// ===== 工具箱定义 =====
+// 主控板A 工具箱
+const toolboxA = `
+<xml xmlns="https://developers.google.com/blockly/xml">
+  <category name="📡 蓝牙通信" colour="230">
+    <block type="bt_a_connect"></block>
+  </category>
+  <category name="🔘 按钮事件" colour="230">
+    <block type="bt_a_on_btn"></block>
+  </category>
+  <category name="📤 发送指令" colour="120">
+    <block type="bt_a_send_on"></block>
+    <block type="bt_a_send_off"></block>
+  </category>
+  <category name="⏱ 控制" colour="330">
+    <block type="wait_sec"></block>
+  </category>
+  <category name="📐 逻辑" colour="210">
+    <block type="controls_if"></block>
+    <block type="logic_compare"></block>
+    <block type="logic_operation"></block>
+    <block type="logic_boolean"></block>
+  </category>
+</xml>`;
+
+// 主控板B 工具箱
+const toolboxB = `
+<xml xmlns="https://developers.google.com/blockly/xml">
+  <category name="📡 蓝牙事件" colour="160">
+    <block type="bt_b_on_receive"></block>
+  </category>
+  <category name="🏷 蓝牙数据" colour="160">
+    <block type="bt_b_command"></block>
+  </category>
+  <category name="💡 LED控制" colour="60">
+    <block type="bt_b_led_on"></block>
+    <block type="bt_b_led_off"></block>
+  </category>
+  <category name="⏱ 控制" colour="330">
+    <block type="wait_sec"></block>
+  </category>
+  <category name="📐 逻辑" colour="210">
+    <block type="controls_if"></block>
+    <block type="logic_compare"></block>
+    <block type="logic_operation"></block>
+    <block type="logic_boolean"></block>
+  </category>
+  <category name="📝 文本" colour="200">
+    <block type="text"></block>
+    <block type="text_equals"></block>
+    <block type="text_join"></block>
+  </category>
+</xml>`;
+
+// ===== 初始化 Blockly（两个工作区） =====
+function initBlockly() {
+    // 主控板A 工作区
+    workspaceA = Blockly.inject('blocklyAreaA', {
+        toolbox: toolboxA,
+        scrollbars: true,
+        trashcan: true,
+        zoom: { controls: true, wheel: true, startScale: 0.9, maxScale: 1.5, minScale: 0.5 },
+        grid: { spacing: 20, length: 3, colour: '#ccc', snap: true },
+        media: 'https://unpkg.com/blockly@9.3.2/media/',
+    });
+
+    // 主控板B 工作区
+    workspaceB = Blockly.inject('blocklyAreaB', {
+        toolbox: toolboxB,
+        scrollbars: true,
+        trashcan: true,
+        zoom: { controls: true, wheel: true, startScale: 0.9, maxScale: 1.5, minScale: 0.5 },
+        grid: { spacing: 20, length: 3, colour: '#ccc', snap: true },
+        media: 'https://unpkg.com/blockly@9.3.2/media/',
+    });
+
+    loadDemoProgramA();
+    loadDemoProgramB();
+    // MicroPython 实时更新
+    workspaceA.addChangeListener(updateMicroPythonCode);
+    workspaceB.addChangeListener(updateMicroPythonCode);
+    setTimeout(updateMicroPythonCode, 300);
+}
+
+// ===== 示例积木程序 =====
+function loadDemoProgramA() {
+    const demoXmlA = `
+<xml xmlns="https://developers.google.com/blockly/xml">
+  <block type="bt_a_on_btn" x="30" y="30">
+    <field name="GPIO">25</field>
+    <statement name="DO">
+      <block type="bt_a_connect">
+        <next>
+          <block type="bt_a_send_on"></block>
+        </next>
+      </block>
+    </statement>
+  </block>
+  <block type="bt_a_on_btn" x="30" y="180">
+    <field name="GPIO">26</field>
+    <statement name="DO">
+      <block type="bt_a_connect">
+        <next>
+          <block type="bt_a_send_off"></block>
+        </next>
+      </block>
+    </statement>
+  </block>
+</xml>`;
+    const dom = Blockly.Xml.textToDom(demoXmlA);
+    Blockly.Xml.domToWorkspace(dom, workspaceA);
+}
+
+function loadDemoProgramB() {
+    const demoXmlB = `
+<xml xmlns="https://developers.google.com/blockly/xml">
+  <block type="bt_b_on_receive" x="30" y="30">
+    <statement name="DO">
+      <block type="controls_if">
+        <mutation else="1"></mutation>
+        <value name="IF0">
+          <block type="text_equals">
+            <value name="A">
+              <block type="bt_b_command"></block>
+            </value>
+            <value name="B">
+              <block type="text"><field name="TEXT">ON</field></block>
+            </value>
+          </block>
+        </value>
+        <statement name="DO0">
+          <block type="bt_b_led_on"></block>
+        </statement>
+        <statement name="ELSE">
+          <block type="bt_b_led_off"></block>
+        </statement>
+      </block>
+    </statement>
+  </block>
+</xml>`;
+    const dom = Blockly.Xml.textToDom(demoXmlB);
+    Blockly.Xml.domToWorkspace(dom, workspaceB);
+}
+
+// ==================== 运行积木程序 ====================
+async function runAllPrograms() {
+    if (isRunning) return;
+
+    const codeA = Blockly.JavaScript.workspaceToCode(workspaceA);
+    const codeB = Blockly.JavaScript.workspaceToCode(workspaceB);
+
+    document.getElementById('codeOutput').innerHTML = '<span class="label">// 运行日志</span>';
+
+    if (!codeA.trim() && !codeB.trim()) {
+        updateCodeOutput('⚠ 请先在编程面板中拼接积木程序！', 'SYS');
+        return;
+    }
+
+    const btnRun = document.getElementById('btnRun');
+    const btnStop = document.getElementById('btnStop');
+    isRunning = true;
+    btnRun.classList.add('running');
+    btnRun.textContent = '⏳ 运行中...';
+    btnStop.style.display = '';
+    document.getElementById('simStatus').style.display = 'none';
+
+    resetSimState();
+    try {
+        if (codeB.trim()) {
+            const wrappedB = '(async function() {\n' + codeB + '\n})()';
+            await eval(wrappedB);
+        }
+        if (codeA.trim()) {
+            const wrappedA = '(async function() {\n' + codeA + '\n})()';
+            await eval(wrappedA);
+        }
+        updateCodeOutput('✅ 程序已启动，等待按钮操作...', 'SYS');
+        updateCodeOutput('💡 点击板A上的按钮元件来触发开灯/关灯', 'SYS');
+    } catch (err) {
+        updateCodeOutput('❌ 运行错误: ' + err.message, 'SYS');
+        isRunning = false;
+    }
+
+    btnRun.classList.remove('running');
+    btnRun.textContent = '▶ 运行程序';
+    btnStop.style.display = 'none';
+}
+
+function stopProgram() {
+    isRunning = false;
+    fullBtReset();
+    const btnRun = document.getElementById('btnRun');
+    btnRun.classList.remove('running');
+    btnRun.textContent = '▶ 运行程序';
+    document.getElementById('btnStop').style.display = 'none';
+    updateCodeOutput('⏹ 程序已停止', 'SYS');
+}
+
+// ==================== 帮助弹窗 ====================
+function showHelp() { document.getElementById('helpOverlay').classList.add('show'); }
+function hideHelp() { document.getElementById('helpOverlay').classList.remove('show'); }
+
+// ==================== 预设电路 ====================
+function presetCircuit() {
+    const layout = [
+        { type: 'esp32-a', x: 100, y: 200 },
+        { type: 'esp32-b', x: 700, y: 200 },
+        { type: 'led',     x: 950, y: 300 },
+        { type: 'btn-on',  x: 120, y: 420 },
+        { type: 'btn-off', x: 250, y: 420 },
+    ];
+    layout.forEach(item => createComponent(item.type, item.x, item.y));
+    setTimeout(() => {
+        autoWire();
+        updateBtVisuals();
+    }, 300);
+}
+
+function autoWire() {
+    const boardA = components.find(c => c.type === 'esp32-a');
+    const boardB = components.find(c => c.type === 'esp32-b');
+    const led = components.find(c => c.type === 'led');
+    const btnOn = components.find(c => c.type === 'btn-on');
+    const btnOff = components.find(c => c.type === 'btn-off');
+
+    // 开灯按钮 → 主控板A GPIO25 + GND
+    if (boardA && btnOn) {
+        addWire(btnOn.id, 'btnon_sig', boardA.id, 'a_gpio25');
+        addWire(btnOn.id, 'btnon_gnd', boardA.id, 'a_gnd');
+    }
+    // 关灯按钮 → 主控板A GPIO26 + GND
+    if (boardA && btnOff) {
+        addWire(btnOff.id, 'btnoff_sig', boardA.id, 'a_gpio26');
+        addWire(btnOff.id, 'btnoff_gnd', boardA.id, 'a_gnd');
+    }
+    // LED → 主控板B GPIO25 + GND
+    if (boardB && led) {
+        addWire(led.id, 'led_sig', boardB.id, 'b_gpio25');
+        addWire(led.id, 'led_gnd', boardB.id, 'b_gnd');
+    }
+}
+
+// ==================== 自动批改系统 ====================
+const EXPECTED_COMPONENTS_V4 = ['esp32-a', 'esp32-b', 'led', 'btn-on', 'btn-off'];
+
+const WIRE_GROUPS_V4 = [
+    {
+        name: '开灯按钮 → 主控板A GPIO25', wires: ['btn-on:btnon_sig→esp32-a:a_gpio25', 'esp32-a:a_gpio25→btn-on:btnon_sig'], score: 6
+    },
+    {
+        name: '开灯按钮 GND → 主控板A GND', wires: ['btn-on:btnon_gnd→esp32-a:a_gnd', 'esp32-a:a_gnd→btn-on:btnon_gnd'], score: 3
+    },
+    {
+        name: '关灯按钮 → 主控板A GPIO26', wires: ['btn-off:btnoff_sig→esp32-a:a_gpio26', 'esp32-a:a_gpio26→btn-off:btnoff_sig'], score: 6
+    },
+    {
+        name: '关灯按钮 GND → 主控板A GND', wires: ['btn-off:btnoff_gnd→esp32-a:a_gnd', 'esp32-a:a_gnd→btn-off:btnoff_gnd'], score: 3
+    },
+    {
+        name: 'LED → 主控板B GPIO25', wires: ['led:led_sig→esp32-b:b_gpio25', 'esp32-b:b_gpio25→led:led_sig'], score: 8
+    },
+    {
+        name: 'LED GND → 主控板B GND', wires: ['led:led_gnd→esp32-b:b_gnd', 'esp32-b:b_gnd→led:led_gnd'], score: 4
+    },
+];
+
+function makeWireKeyV4(fromComp, fromPin, toComp, toPin) {
+    return `${fromComp.type}:${fromPin}→${toComp.type}:${toPin}`;
+}
+
+function gradeCircuitV4() {
+    const details = [];
+    let score = 0;
+    const maxScore = 40;
+
+    // 1. 元器件放置 (每项2分，共10分)
+    const compTypes = new Set(components.map(c => c.type));
+    details.push({ group: '📦 元器件放置 (10分)', items: [] });
+    EXPECTED_COMPONENTS_V4.forEach(type => {
+        const def = COMP_DEFS[type];
+        const pts = 2;
+        if (compTypes.has(type)) {
+            details[0].items.push({ text: `✅ ${def.name} — 已放置`, ok: true, pts });
+            score += pts;
+        } else {
+            details[0].items.push({ text: `❌ ${def.name} — 未放置 (扣${pts}分)`, ok: false, pts: 0 });
+        }
+    });
+
+    // 2. 引脚连线 (共30分)
+    var wireTotalScore = WIRE_GROUPS_V4.reduce((s,g) => s + g.score, 0);
+    details.push({ group: '🔗 引脚连线 (' + wireTotalScore + '分)', items: [] });
+    var studentWires = new Set();
+    wires.forEach(function(w) {
+        var fc = components.find(c => c.id === w.fromCompId);
+        var tc = components.find(c => c.id === w.toCompId);
+        if (fc && tc) {
+            studentWires.add(makeWireKeyV4(fc, w.fromPinId, tc, w.toPinId));
+            studentWires.add(makeWireKeyV4(tc, w.toPinId, fc, w.fromPinId));
+        }
+    });
+
+    WIRE_GROUPS_V4.forEach(function(group) {
+        var matched = group.wires.some(function(w) { return studentWires.has(w); });
+        if (matched) {
+            details[1].items.push({ text: `✅ ${group.name} — 正确 (+${group.score}分)`, ok: true, pts: group.score });
+            score += group.score;
+        } else {
+            details[1].items.push({ text: `❌ ${group.name} — 未连接 (扣${group.score}分)`, ok: false, pts: 0 });
+        }
+    });
+
+    return { score: Math.min(score, maxScore), maxScore, details };
+}
+
+// 获取工作区所有积木（递归遍历）
+function getAllBlockTypes(workspace) {
+    if (!workspace) return [];
+    var types = [];
+    function walk(block) {
+        if (!block) return;
+        types.push(block.type);
+        // 遍历子积木（inputs里的block）
+        var children = block.getChildren(false);
+        if (children) children.forEach(function(c) { walk(c); });
+        // 遍历next链
+        var next = block.getNextBlock();
+        if (next) walk(next);
+    }
+    var topBlocks = workspace.getTopBlocks(false);
+    topBlocks.forEach(function(b) { walk(b); });
+    return types;
+}
+
+function gradeBlocklyProgramV4() {
+    var details = [];
+    var scoreA = 0, scoreB = 0;
+    var maxScoreA = 25, maxScoreB = 35;
+
+    // ===== 主控板A 批改 (25分) =====
+    details.push({ group: '🧩 主控板A 编程 (25分)', items: [] });
+    var dA = details[details.length - 1].items;
+
+    if (!workspaceA) {
+        dA.push({ text: '❌ 主控板A 工作区未初始化', ok: false, pts: 0 });
+    } else {
+        var typesA = getAllBlockTypes(workspaceA);
+        var hasA = function(t) { return typesA.indexOf(t) !== -1; };
+
+        // bt_a_on_btn (8分) — 检查是否有两个按钮事件分别监听GPIO25和GPIO26
+        var topBlocksA = workspaceA.getTopBlocks(false);
+        var btnGpios = [];
+        topBlocksA.forEach(function(b) {
+            if (b.type === 'bt_a_on_btn') {
+                var gpio = b.getFieldValue('GPIO');
+                if (gpio) btnGpios.push(gpio);
+            }
+        });
+        if (btnGpios.indexOf('25') !== -1 && btnGpios.indexOf('26') !== -1) {
+            dA.push({ text: '✅ 存在两个按钮事件积木 (GPIO25开灯 + GPIO26关灯)', ok: true, pts: 8 }); scoreA += 8;
+        } else if (btnGpios.length >= 1) {
+            dA.push({ text: '⚠ 存在按钮事件积木，但需同时监听 GPIO25 和 GPIO26 (扣3分)', ok: false, pts: 5 }); scoreA += 5;
+        } else {
+            dA.push({ text: '❌ 缺少按钮事件积木 (扣8分)', ok: false, pts: 0 });
+        }
+
+        // bt_a_connect (7分)
+        if (hasA('bt_a_connect')) { dA.push({ text: '✅ 存在「蓝牙连接」积木', ok: true, pts: 7 }); scoreA += 7; }
+        else { dA.push({ text: '❌ 缺少「蓝牙连接」积木 (扣7分)', ok: false, pts: 0 }); }
+
+        // bt_a_send_on (5分)
+        if (hasA('bt_a_send_on')) { dA.push({ text: '✅ 存在「发送开灯指令」积木', ok: true, pts: 5 }); scoreA += 5; }
+        else { dA.push({ text: '❌ 缺少「发送开灯指令」积木 (扣5分)', ok: false, pts: 0 }); }
+
+        // bt_a_send_off (5分)
+        if (hasA('bt_a_send_off')) { dA.push({ text: '✅ 存在「发送关灯指令」积木', ok: true, pts: 5 }); scoreA += 5; }
+        else { dA.push({ text: '❌ 缺少「发送关灯指令」积木 (扣5分)', ok: false, pts: 0 }); }
+
+        // 等待积木 (5分)
+        if (hasA('wait_sec')) { dA.push({ text: '✅ 存在「等待」积木（时序控制）', ok: true, pts: 5 }); scoreA += 5; }
+        else { dA.push({ text: '⚠ 建议添加等待积木 (不扣分)', ok: false, pts: 0 }); }
+    }
+
+    // ===== 主控板B 批改 (35分) =====
+    details.push({ group: '🧩 主控板B 编程 (35分)', items: [] });
+    var dB = details[details.length - 1].items;
+
+    if (!workspaceB) {
+        dB.push({ text: '❌ 主控板B 工作区未初始化', ok: false, pts: 0 });
+    } else {
+        var typesB = getAllBlockTypes(workspaceB);
+        var hasB = function(t) { return typesB.indexOf(t) !== -1; };
+
+        // bt_b_on_receive (10分)
+        if (hasB('bt_b_on_receive')) { dB.push({ text: '✅ 存在「当蓝牙收到指令时」事件积木', ok: true, pts: 10 }); scoreB += 10; }
+        else { dB.push({ text: '❌ 缺少「当蓝牙收到指令时」事件积木 (扣10分)', ok: false, pts: 0 }); }
+
+        // bt_b_command (7分)
+        if (hasB('bt_b_command')) { dB.push({ text: '✅ 存在「收到的指令」数据积木', ok: true, pts: 7 }); scoreB += 7; }
+        else { dB.push({ text: '❌ 缺少「收到的指令」数据积木 (扣7分)', ok: false, pts: 0 }); }
+
+        // bt_b_led_on (6分)
+        if (hasB('bt_b_led_on')) { dB.push({ text: '✅ 存在「开灯」积木', ok: true, pts: 6 }); scoreB += 6; }
+        else { dB.push({ text: '❌ 缺少「开灯」积木 (扣6分)', ok: false, pts: 0 }); }
+
+        // bt_b_led_off (6分)
+        if (hasB('bt_b_led_off')) { dB.push({ text: '✅ 存在「关灯」积木', ok: true, pts: 6 }); scoreB += 6; }
+        else { dB.push({ text: '❌ 缺少「关灯」积木 (扣6分)', ok: false, pts: 0 }); }
+
+        // controls_if (6分)
+        if (hasB('controls_if')) { dB.push({ text: '✅ 存在「如果-否则」判断积木', ok: true, pts: 6 }); scoreB += 6; }
+        else { dB.push({ text: '❌ 缺少「如果-否则」判断积木 (扣6分)', ok: false, pts: 0 }); }
+    }
+
+    scoreA = Math.min(scoreA, maxScoreA);
+    scoreB = Math.min(scoreB, maxScoreB);
+    return { score: scoreA + scoreB, maxScore: maxScoreA + maxScoreB, details: details, scoreA: scoreA, scoreB: scoreB, maxScoreA: maxScoreA, maxScoreB: maxScoreB };
+}
+
+function submitForGrading() {
+    try {
+    const circuitResult = gradeCircuitV4();
+    const blocklyResult = gradeBlocklyProgramV4();
+    const totalScore = circuitResult.score + blocklyResult.score;
+    const maxTotal = circuitResult.maxScore + blocklyResult.maxScore;
+    saveExpScore(4, totalScore);
+
+    let gradeClass = 'great';
+    if (totalScore < 70) gradeClass = 'fail';
+    else if (totalScore < 90) gradeClass = 'good';
+
+    let html = `<h3>📋 实验四批改报告</h3>`;
+    html += `<div class="grade-total ${gradeClass}">${totalScore} / ${maxTotal}</div>`;
+    html += `<div style="text-align:center;font-size:0.85rem;color:#777;margin-bottom:8px;">电路 ${circuitResult.score}/${circuitResult.maxScore} 分 + 主控板A ${blocklyResult.scoreA || 0}/${blocklyResult.maxScoreA || 35} 分 + 主控板B ${blocklyResult.scoreB || 0}/${blocklyResult.maxScoreB || 35} 分</div>`;
+
+    circuitResult.details.forEach(section => {
+        html += `<div class="grade-section"><h4>${section.group}</h4>`;
+        section.items.forEach(item => {
+            html += `<div class="detail-item ${item.ok ? 'pass' : 'fail'}">${item.text}</div>`;
+        });
+        html += `</div>`;
+    });
+
+    blocklyResult.details.forEach(section => {
+        html += `<div class="grade-section"><h4>${section.group}</h4>`;
+        section.items.forEach(item => {
+            html += `<div class="detail-item ${item.ok ? 'pass' : 'fail'}">${item.text}</div>`;
+        });
+        html += `</div>`;
+    });
+
+    html += `<button class="btn-close-grade" onclick="hideGradingResult()">关闭</button>`;
+
+    document.getElementById('gradeDialog').innerHTML = html;
+    document.getElementById('gradeOverlay').classList.add('show');
+    } catch(e) {
+        document.getElementById('gradeDialog').innerHTML = '<h3>📋 批改错误</h3><p>批改过程出错: ' + e.message + '</p><button class=\"btn-close-grade\" onclick=\"hideGradingResult()\">关闭</button>';
+        document.getElementById('gradeOverlay').classList.add('show');
+    }
+}
+
+function saveExpScore(expNum, score) {
+    const userId = localStorage.getItem('iot_user');
+    if (!userId) return;
+    const students = JSON.parse(localStorage.getItem('iot_students') || '[]');
+    for (var i = 0; i < students.length; i++) {
+        if (students[i].id === userId) {
+            if (!students[i].scores) students[i].scores = {};
+            students[i].scores[expNum] = score;
+            localStorage.setItem('iot_students', JSON.stringify(students));
+            return;
+        }
+    }
+    // 学生不在列表中，自动创建
+    students.push({id: userId, name: userId, grade: '八年级', cls: '1班', pass: '123456', scores: {}});
+    students[students.length - 1].scores[expNum] = score;
+    localStorage.setItem('iot_students', JSON.stringify(students));
+}
+
+function hideGradingResult() {
+    document.getElementById('gradeOverlay').classList.remove('show');
+}
+
+document.addEventListener('click', function(e) {
+    if (e.target.id === 'gradeOverlay') hideGradingResult();
+});
+
+
+// ==================== 代码输出区拖拽调整高度（垂直） ====================
+(function initVResizeHandle() {
+    var handle = document.getElementById('vResizeHandle');
+    var wrap = document.getElementById('codeOutputWrap');
+    if (!handle || !wrap) return;
+    var dragging = false, startY, startHeight;
+    wrap.style.height = '170px';
+    handle.addEventListener('mousedown', function(e) {
+        e.preventDefault(); dragging = true;
+        startY = e.clientY; startHeight = wrap.offsetHeight;
+        handle.classList.add('active');
+        document.body.style.cursor = 'row-resize'; document.body.style.userSelect = 'none';
+    });
+    document.addEventListener('mousemove', function(e) {
+        if (!dragging) return;
+        var h = Math.max(40, Math.min(500, startHeight + startY - e.clientY));
+        wrap.style.height = h + 'px';
+        if (workspaceA) Blockly.svgResize(workspaceA);
+        if (workspaceB) Blockly.svgResize(workspaceB);
+    });
+    document.addEventListener('mouseup', function() {
+        if (!dragging) return; dragging = false;
+        handle.classList.remove('active');
+        document.body.style.cursor = ''; document.body.style.userSelect = '';
+        if (workspaceA) Blockly.svgResize(workspaceA);
+        if (workspaceB) Blockly.svgResize(workspaceB);
+    });
+})();
+
+// 积木面板宽度拖拽（水平）
+(function initHResizeHandle() {
+    var panel = document.getElementById('codePanel');
+    var handle = document.getElementById('resizeHandle');
+    if (!handle || !panel) return;
+    var startX, startWidth;
+    handle.addEventListener('mousedown', function(e) {
+        e.preventDefault();
+        startX = e.clientX; startWidth = panel.offsetWidth;
+        document.body.style.cursor = 'ew-resize'; document.body.style.userSelect = 'none';
+        function mv(ev) {
+            var w = Math.min(650, Math.max(280, startWidth + startX - ev.clientX));
+            panel.style.width = w + 'px'; panel.style.flexShrink = '0';
+            if (workspaceA) Blockly.svgResize(workspaceA);
+            if (workspaceB) Blockly.svgResize(workspaceB);
+        }
+        function up() {
+            document.body.style.cursor = ''; document.body.style.userSelect = '';
+            document.removeEventListener('mousemove', mv); document.removeEventListener('mouseup', up);
+        }
+        document.addEventListener('mousemove', mv); document.addEventListener('mouseup', up);
+    });
+})();
+
+// MicroPython 代码生成与显示
+function updateMicroPythonCode() {
+    var areaA = document.getElementById('codeOutputMpy');
+    if (!areaA) return;
+    var ws = currentTab === 'B' ? workspaceB : workspaceA;
+    if (!ws) return;
+    try {
+        var code = Blockly.MicroPython.workspaceToCode(ws);
+        areaA.innerHTML = '<span class="label"># MicroPython</span>' + (code.trim() ? code.replace(/\n/g, '<br>') : ' (请拼接积木)');
+    } catch(e) {
+        areaA.innerHTML = '<span class="label"># MicroPython</span>';
+    }
+}
+// ==================== 初始化 ====================
+function init() {
+    presetCircuit();
+    initBlockly();
+
+    // 工具栏按钮
+    document.getElementById('btnRun').addEventListener('click', runAllPrograms);
+
+    // 初始滚动
+    setTimeout(() => {
+        workspaceContainer.scrollTo({ left: 50, top: 80, behavior: 'smooth' });
+    }, 400);
+
+    // 初始隐藏提交和自动连线按钮（示例模式下自动连线已完成）
+    document.getElementById('btnSubmit').style.display = 'none';
+    document.getElementById('btnAutoWire').style.display = 'none';
+}
+
+// Blockly 面板大小自适应
+window.addEventListener('resize', () => {
+    if (workspaceA) Blockly.svgResize(workspaceA);
+    if (workspaceB) Blockly.svgResize(workspaceB);
+});
+
+init();
+</script>
+<script src="iot-chatbot.js"></script>
+</body>
+</html>

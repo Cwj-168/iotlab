@@ -1,4 +1,4 @@
-﻿<!DOCTYPE html>
+<!DOCTYPE html>
 <html lang="zh-CN">
 <head>
 <meta charset="UTF-8">
@@ -228,6 +228,11 @@ const workspace=document.getElementById('workspace'),wireLayer=document.getEleme
 
 // ==================== 创建元件 ====================
 function createComponent(type,x,y){
+    // 限制只能拖出一个ESP32主板
+    if(type==='esp32' && components.some(function(c){return c.type==='esp32'})){
+        alert('⚠️ 只能放置一个ESP32主控板！');
+        return null;
+    }
     const def=COMP_DEFS[type];if(!def)return null;
     const id='comp_'+(++compIdCounter),el=document.createElement('div');
     el.className='component '+def.cssClass;el.id=id;
@@ -235,7 +240,7 @@ function createComponent(type,x,y){
     el.setAttribute('data-compid',id);el.setAttribute('data-type',type);
     let innerHTML=`<div class="comp-header">${def.name}</div><div class="comp-body">`;
     if(type==='lcd'){innerHTML+=`<div style="text-align:center;"><div class="comp-visual">${def.icon}</div><div class="lcd-screen" id="lcdScreen_${id}">等待数据...</div></div>`}
-    else if(type==='dht22'){innerHTML+=`<div style="text-align:center;width:100%;"><div class="comp-visual" style="font-size:1.3rem;">🌡️ 温度 <b id="dhtTemp_${id}">26</b>°C</div><input type="range" min="0" max="50" value="26" style="width:85%;accent-color:#e67e22" onmousedown="event.stopPropagation()"><div class="comp-visual" style="font-size:1.3rem;">💧 湿度 <b id="dhtHum_${id}">60</b>%</div><input type="range" min="0" max="100" value="60" style="width:85%;accent-color:#3498db" onmousedown="event.stopPropagation()"></div>`}
+    else if(type==='dht22'){innerHTML+=`<div style="text-align:center;width:100%;"><div class="comp-visual" style="font-size:1.3rem;">🌡️ 温度 <b id="dhtTemp_${id}">26</b>°C</div><input type="range" min="0" max="50" value="26" style="width:85%;accent-color:#e67e22" onmousedown="event.stopPropagation()" oninput="document.getElementById('dhtTemp_${id}').textContent=this.value"><div class="comp-visual" style="font-size:1.3rem;">💧 湿度 <b id="dhtHum_${id}">60</b>%</div><input type="range" min="0" max="100" value="60" style="width:85%;accent-color:#3498db" onmousedown="event.stopPropagation()" oninput="document.getElementById('dhtHum_${id}').textContent=this.value"></div>`}
     else{innerHTML+=`<div class="comp-visual">${def.icon}</div>`}
     innerHTML+='</div>';el.innerHTML=innerHTML;
     const pinEls={};
@@ -253,7 +258,7 @@ function createComponent(type,x,y){
     components.push({id,type,x,y,el,pinEls});updateHint();return components[components.length-1];
 }
 
-// ==================== 拖动 & 连线 (复用实验一逻辑) ====================
+// ==================== 拖动 & 连线 ====================
 function onCompMouseDown(e,compId,el){if(e.target.classList.contains('pin'))return;if(e.button!==0)return;e.preventDefault();selectComponent(compId);const comp=components.find(c=>c.id===compId);if(!comp)return;const startX=e.clientX,startY=e.clientY,origX=comp.x,origY=comp.y;el.classList.add('dragging');function onMove(ev){comp.x=Math.max(0,origX+ev.clientX-startX);comp.y=Math.max(0,origY+ev.clientY-startY);el.style.left=comp.x+'px';el.style.top=comp.y+'px';updateAllWires()}function onUp(){el.classList.remove('dragging');document.removeEventListener('mousemove',onMove);document.removeEventListener('mouseup',onUp)}document.addEventListener('mousemove',onMove);document.addEventListener('mouseup',onUp)}
 function selectComponent(compId){components.forEach(c=>c.el.classList.remove('selected'));selectedComp=components.find(c=>c.id===compId);if(selectedComp)selectedComp.el.classList.add('selected')}
 function onPinMouseDown(e,compId,pinId,pinEl){e.preventDefault();e.stopPropagation();if(wireStart){if(wireStart.compId===compId&&wireStart.pinId===pinId){cancelWireStart();return}addWire(wireStart.compId,wireStart.pinId,compId,pinId);cancelWireStart();return}wireStart={compId,pinId,pinEl};pinEl.classList.add('highlight')}
@@ -265,8 +270,15 @@ function removeWire(wireId){const idx=wires.findIndex(w=>w.id===wireId);if(idx==
 function undoWire(){if(wires.length>0)removeWire(wires[wires.length-1].id)}
 function clearAllWires(){if(wires.length===0)return;if(!confirm('确定清除所有连线吗？'))return;while(wires.length>0)removeWire(wires[0].id)}
 function resetAll(){if(!confirm('确定清空所有元件和积木吗？'))return;while(wires.length>0)removeWire(wires[0].id);components.forEach(c=>c.el.remove());components=[];selectedComp=null;compIdCounter=0;wireIdCounter=0;if(blocklyWorkspace)blocklyWorkspace.clear();updateHint();document.getElementById('codeOutput').innerHTML='<span class="label">// 运行日志</span>'}
-// 智能连线：自动匹配已知连接规则
-function smartWire(){const esp=components.find(c=>c.type==='esp32');if(!esp)return;const rules={'rfid':[['rfid_sda','esp32_gpio5'],['rfid_sck','esp32_gpio18'],['rfid_mosi','esp32_gpio23'],['rfid_miso','esp32_gpio19'],['rfid_3v3','esp32_3v3'],['rfid_gnd','esp32_gnd']],'dht22':[['dht_sig','esp32_gpio5'],['dht_vcc','esp32_3v3'],['dht_gnd','esp32_gnd']],'ir':[['ir_sig','esp32_gpio5'],['ir_vcc','esp32_3v3'],['ir_gnd','esp32_gnd']],'light':[['light_sig','esp32_gpio34'],['light_vcc','esp32_3v3'],['light_gnd','esp32_gnd']],'sound':[['sound_sig','esp32_gpio35'],['sound_vcc','esp32_3v3'],['sound_gnd','esp32_gnd']],'rain':[['rain_sig','esp32_gpio34'],['rain_vcc','esp32_3v3'],['rain_gnd','esp32_gnd']],'lcd':[['lcd_sda','esp32_gpio13'],['lcd_scl','esp32_gpio14'],['lcd_vcc','esp32_3v3'],['lcd_gnd','esp32_gnd']],'led-g':[['ledg_sig','esp32_gpio25'],['ledg_gnd','esp32_gnd']],'led-r':[['ledr_sig','esp32_gpio27'],['ledr_gnd','esp32_gnd']],'buzzer':[['buzzer_sig','esp32_gpio26'],['buzzer_gnd','esp32_gnd']],'relay':[['relay_sig','esp32_gpio4'],['relay_vcc','esp32_3v3'],['relay_gnd','esp32_gnd']],'servo':[['servo_sig','esp32_gpio5'],['servo_vcc','esp32_3v3'],['servo_gnd','esp32_gnd']]};components.forEach(c=>{if(rules[c.type]){rules[c.type].forEach(([fp,tp])=>{addWire(c.id,fp,esp.id,tp)})}});const gateC=components.find(c=>c.type==='gate');const relayC=components.find(c=>c.type==='relay');if(gateC&&relayC){addWire(gateC.id,'gate_ctrl',relayC.id,'relay_com');addWire(gateC.id,'gate_gnd',relayC.id,'relay_nc')}}
+// 智能连线
+function smartWire(){
+    var esp=components.find(function(c){return c.type==='esp32'});
+    if(!esp)return;
+    var rules={'rfid':[['rfid_sda','esp32_gpio5'],['rfid_sck','esp32_gpio18'],['rfid_mosi','esp32_gpio23'],['rfid_miso','esp32_gpio19'],['rfid_3v3','esp32_3v3'],['rfid_gnd','esp32_gnd']],'dht22':[['dht_sig','esp32_gpio5'],['dht_vcc','esp32_3v3'],['dht_gnd','esp32_gnd']],'ir':[['ir_sig','esp32_gpio5'],['ir_vcc','esp32_3v3'],['ir_gnd','esp32_gnd']],'light':[['light_sig','esp32_gpio34'],['light_vcc','esp32_3v3'],['light_gnd','esp32_gnd']],'sound':[['sound_sig','esp32_gpio35'],['sound_vcc','esp32_3v3'],['sound_gnd','esp32_gnd']],'rain':[['rain_sig','esp32_gpio34'],['rain_vcc','esp32_3v3'],['rain_gnd','esp32_gnd']],'lcd':[['lcd_sda','esp32_gpio13'],['lcd_scl','esp32_gpio14'],['lcd_vcc','esp32_3v3'],['lcd_gnd','esp32_gnd']],'led-g':[['ledg_sig','esp32_gpio25'],['ledg_gnd','esp32_gnd']],'led-r':[['ledr_sig','esp32_gpio27'],['ledr_gnd','esp32_gnd']],'buzzer':[['buzzer_sig','esp32_gpio26'],['buzzer_gnd','esp32_gnd']],'relay':[['relay_sig','esp32_gpio4'],['relay_vcc','esp32_3v3'],['relay_gnd','esp32_gnd']],'servo':[['servo_sig','esp32_gpio5'],['servo_vcc','esp32_3v3'],['servo_gnd','esp32_gnd']]};
+    components.forEach(function(c){if(rules[c.type]){rules[c.type].forEach(function(pair){addWire(c.id,pair[0],esp.id,pair[1])})}});
+    var gateC=components.find(function(c){return c.type==='gate'}),relayC=components.find(function(c){return c.type==='relay'});
+    if(gateC&&relayC){addWire(gateC.id,'gate_ctrl',relayC.id,'relay_com');addWire(gateC.id,'gate_gnd',relayC.id,'relay_nc')}
+}
 
 // ==================== 右键菜单 ====================
 function onCompContextMenu(e,compId){e.preventDefault();contextTarget={type:'comp',id:compId};const menu=document.getElementById('contextMenu');menu.innerHTML='<div onclick="deleteSelectedComp()">🗑 删除元件</div>';menu.style.left=e.clientX+'px';menu.style.top=e.clientY+'px';menu.classList.add('show')}
@@ -296,10 +308,10 @@ const ALL_BLOCKS=[
     {type:'get_rain',message0:'雨量',output:'Number',colour:160},{type:'get_count',message0:'计数',output:'Number',colour:160},
     {type:'get_tag_uid',message0:'RFID标签UID',output:'String',colour:160},{type:'get_tag_name',message0:'RFID标签书名',output:'String',colour:160},
     {type:'is_auth',message0:'标签是否合法',output:'Boolean',colour:160},
-    {type:'mqtt_pub',message0:'📤 MQTT发布 主题%1 消息%2',args0:[{type:'field_input',name:'TOPIC',text:'sensor/data'},{type:'input_value',name:'PAYLOAD',check:['String','Number']}],previousStatement:null,nextStatement:null,colour:60},
-    {type:'mqtt_sub',message0:'📥 MQTT订阅 主题%1',args0:[{type:'field_input',name:'TOPIC',text:'sensor/data'}],previousStatement:null,nextStatement:null,colour:60},
+    {type:'mqtt_pub',message0:'📤 MQTT发布 主题 %1',args0:[{type:'field_input',name:'TOPIC',text:'sensor/data'}],message1:'消息 %1',args1:[{type:'input_value',name:'PAYLOAD'}],previousStatement:null,nextStatement:null,colour:60},
+    {type:'mqtt_sub',message0:'📥 MQTT订阅 主题 %1',args0:[{type:'field_input',name:'TOPIC',text:'sensor/data'}],previousStatement:null,nextStatement:null,colour:60},
     {type:'mqtt_topic_v',message0:'当前消息主题',output:'String',colour:160},{type:'mqtt_payload_v',message0:'当前消息内容',output:'String',colour:160},
-    {type:'lcd_show',message0:'🖥️ LCD显示 %1',args0:[{type:'input_value',name:'TEXT',check:['String','Number']}],previousStatement:null,nextStatement:null,colour:200},
+    {type:'lcd_show',message0:'🖥️ LCD显示 %1',args0:[{type:'input_value',name:'TEXT'}],previousStatement:null,nextStatement:null,colour:200},
     {type:'lcd_clr',message0:'🖥️ LCD清屏',previousStatement:null,nextStatement:null,colour:200},
     {type:'led_g',message0:'🟢 绿色LED %1',args0:[{type:'field_dropdown',name:'S',options:[['点亮','ON'],['熄灭','OFF']]}],previousStatement:null,nextStatement:null,colour:120},
     {type:'led_r',message0:'🔴 红色LED %1',args0:[{type:'field_dropdown',name:'S',options:[['点亮','ON'],['熄灭','OFF']]}],previousStatement:null,nextStatement:null,colour:0},
@@ -310,7 +322,7 @@ const ALL_BLOCKS=[
     {type:'servo_set',message0:'⚙️ 舵机角度 %1',args0:[{type:'field_number',name:'ANGLE',value:90,min:0,max:180,precision:1}],previousStatement:null,nextStatement:null,colour:290},
     {type:'wait_s',message0:'⏱ 等待%1秒',args0:[{type:'field_number',name:'D',value:1,min:.1,max:10,precision:.1}],previousStatement:null,nextStatement:null,colour:330},
 ];
-Blockly.Blocks={};ALL_BLOCKS.forEach(d=>{Blockly.Blocks[d.type]={init:function(){this.jsonInit(d)}}});
+ALL_BLOCKS.forEach(d=>{Blockly.Blocks[d.type]={init:function(){this.jsonInit(d)}}});
 // text_join 积木块定义（支持动态增减拼接项）
 Blockly.Blocks['text_join'] = {
   init: function() {
@@ -408,7 +420,6 @@ Blockly.Blocks['text_equals'] = {
   }
 };
 
-Blockly.JavaScript={};
 Blockly.JavaScript['text'] = function(block) {
   return [JSON.stringify(block.getFieldValue('TEXT') || ''), Blockly.JavaScript.ORDER_ATOMIC];
 };
@@ -416,28 +427,133 @@ Blockly.JavaScript['text_equals'] = function(block) {
   var a = Blockly.JavaScript.valueToCode(block, 'A', Blockly.JavaScript.ORDER_NONE) || "''";
   var b = Blockly.JavaScript.valueToCode(block, 'B', Blockly.JavaScript.ORDER_NONE) || "''";
   return [a + ' == ' + b, Blockly.JavaScript.ORDER_RELATIONAL];
-};Blockly.JavaScript['on_start']=function(b){return Blockly.JavaScript.statementToCode(b,'DO')};
-Blockly.JavaScript['on_sensor']=function(b){return Blockly.JavaScript.statementToCode(b,'DO')};
-Blockly.JavaScript['on_mqtt_msg']=function(b){return Blockly.JavaScript.statementToCode(b,'DO')};
-['get_temp','get_hum','get_light','get_sound','get_rain','get_count'].forEach(t=>{Blockly.JavaScript[t]=function(){return['0',Blockly.JavaScript.ORDER_FUNCTION_CALL]}});
-['get_tag_uid','get_tag_name'].forEach(t=>{Blockly.JavaScript[t]=function(){return["''",Blockly.JavaScript.ORDER_FUNCTION_CALL]}});
-Blockly.JavaScript['is_auth']=function(){return['true',Blockly.JavaScript.ORDER_FUNCTION_CALL]};
-Blockly.JavaScript['mqtt_pub']=function(b){const t=b.getFieldValue('TOPIC'),p=Blockly.JavaScript.valueToCode(b,'PAYLOAD',Blockly.JavaScript.ORDER_NONE)||"''";return`updateCodeOutput('MQTT发布→ '+${p});\n`};
-Blockly.JavaScript['mqtt_sub']=function(b){return`updateCodeOutput('MQTT订阅← ${b.getFieldValue('TOPIC')}');\n`};
-Blockly.JavaScript['mqtt_topic_v']=function(){return["''",Blockly.JavaScript.ORDER_FUNCTION_CALL]};
-Blockly.JavaScript['mqtt_payload_v']=function(){return["''",Blockly.JavaScript.ORDER_FUNCTION_CALL]};
-Blockly.JavaScript['lcd_show']=function(b){const t=Blockly.JavaScript.valueToCode(b,'TEXT',Blockly.JavaScript.ORDER_NONE)||"''";return`updateCodeOutput('LCD: '+${t});\n`};
-Blockly.JavaScript['lcd_clr']=function(){return`updateCodeOutput('LCD清屏');\n`};
-Blockly.JavaScript['led_g']=function(b){return`updateCodeOutput('绿灯: ${b.getFieldValue('S')==='ON'?'亮':'灭'}');\n`};
-Blockly.JavaScript['led_r']=function(b){return`updateCodeOutput('红灯: ${b.getFieldValue('S')==='ON'?'亮':'灭'}');\n`};
-Blockly.JavaScript['buz']=function(b){return`updateCodeOutput('蜂鸣器: ${b.getFieldValue('S')==='ON'?'响':'停'}');\n`};
-Blockly.JavaScript['buz_beep']=function(b){return`updateCodeOutput('蜂鸣器鸣响${b.getFieldValue('D')}秒');\n`};
-Blockly.JavaScript['gate_c']=function(b){return`updateCodeOutput('闸机: ${b.getFieldValue('S')==='OPEN'?'打开':'关闭'}');\n`};
-Blockly.JavaScript['relay_c']=function(b){return`updateCodeOutput('继电器: ${b.getFieldValue('S')==='ON'?'吸合':'断开'}');\n`};
-Blockly.JavaScript['servo_set']=function(b){return`updateCodeOutput('舵机→ ${b.getFieldValue('ANGLE')}°');\n`};
-Blockly.JavaScript['wait_s']=function(b){return`updateCodeOutput('等待${b.getFieldValue('D')}秒...');\n`};
+};
 
-const toolboxXml=`<xml xmlns="https://developers.google.com/blockly/xml">
+// ==================== 仿真API ====================
+const simAPI = {
+    _find: function(type) { return components.find(function(c) { return c.type === type; }); },
+    _findAll: function(type) { return components.filter(function(c) { return c.type === type; }); },
+
+    getTemp: function() {
+        var dht = this._find('dht22');
+        if (dht) { var el = document.getElementById('dhtTemp_' + dht.id); return el ? parseInt(el.textContent) || 26 : 26; }
+        return 26;
+    },
+    getHum: function() {
+        var dht = this._find('dht22');
+        if (dht) { var el = document.getElementById('dhtHum_' + dht.id); return el ? parseInt(el.textContent) || 60 : 60; }
+        return 60;
+    },
+    getLight: function() { return 500; },
+    getSound: function() { return 40; },
+    getRain: function() { return 0; },
+    getCount: function() { return 0; },
+    getTagUid: function() { return 'A1B2C3D4'; },
+    getTagName: function() { return '物联网基础教程'; },
+    isAuth: function() { return true; },
+
+    _led: function(type, cssClass, state) {
+        this._findAll(type).forEach(function(c) {
+            var v = c.el.querySelector('.comp-visual');
+            if (v) {
+                if (state === 'ON') v.classList.add(cssClass);
+                else v.classList.remove(cssClass);
+            }
+        });
+    },
+    setLedG: function(state) { this._led('led-g', 'led-on-green', state); updateCodeOutput('绿灯: ' + (state === 'ON' ? '亮' : '灭')); },
+    setLedR: function(state) { this._led('led-r', 'led-on-red', state); updateCodeOutput('红灯: ' + (state === 'ON' ? '亮' : '灭')); },
+
+    setBuzzer: function(state) {
+        this._findAll('buzzer').forEach(function(c) {
+            var v = c.el.querySelector('.comp-visual');
+            if (v) {
+                if (state === 'ON') v.classList.add('buzzer-active');
+                else v.classList.remove('buzzer-active');
+            }
+        });
+        updateCodeOutput('蜂鸣器: ' + (state === 'ON' ? '响' : '停'));
+    },
+    buzzerBeep: function(sec) {
+        this.setBuzzer('ON');
+        updateCodeOutput('蜂鸣器鸣响' + sec + '秒');
+        setTimeout(function() { simAPI.setBuzzer('OFF'); }, sec * 1000);
+    },
+
+    lcdShow: function(text) {
+        this._findAll('lcd').forEach(function(c) {
+            var el = document.getElementById('lcdScreen_' + c.id);
+            if (el) el.textContent = text;
+        });
+        updateCodeOutput('LCD: ' + text);
+    },
+    lcdClear: function() {
+        this._findAll('lcd').forEach(function(c) {
+            var el = document.getElementById('lcdScreen_' + c.id);
+            if (el) el.textContent = '';
+        });
+        updateCodeOutput('LCD清屏');
+    },
+
+    setGate: function(state) {
+        this._findAll('gate').forEach(function(c) {
+            var v = c.el.querySelector('.comp-visual');
+            if (v) v.textContent = state === 'OPEN' ? '🚧➡️' : '🚧';
+        });
+        updateCodeOutput('闸机: ' + (state === 'OPEN' ? '打开' : '关闭'));
+    },
+    setRelay: function(state) {
+        this._findAll('relay').forEach(function(c) {
+            var v = c.el.querySelector('.comp-visual');
+            if (v) v.textContent = state === 'ON' ? '🔀⚡' : '🔀';
+        });
+        updateCodeOutput('继电器: ' + (state === 'ON' ? '吸合' : '断开'));
+    },
+    setServo: function(angle) {
+        this._findAll('servo').forEach(function(c) {
+            var v = c.el.querySelector('.comp-visual');
+            if (v) v.textContent = '⚙️' + angle + '°';
+        });
+        updateCodeOutput('舵机→ ' + angle + '°');
+    },
+
+    mqttPub: function(topic, payload) { updateCodeOutput('MQTT发布→ [' + topic + ']: ' + payload); },
+    mqttSub: function(topic) { updateCodeOutput('MQTT订阅← [' + topic + ']'); },
+    mqttTopic: function() { return ''; },
+    mqttPayload: function() { return ''; },
+
+    waitSec: function(sec) { return new Promise(function(r) { setTimeout(r, sec * 1000); }); }
+};
+
+// ==================== Blockly代码生成器 ====================
+Blockly.JavaScript['on_start'] = function(b) { return Blockly.JavaScript.statementToCode(b, 'DO'); };
+Blockly.JavaScript['on_sensor'] = function(b) { return Blockly.JavaScript.statementToCode(b, 'DO'); };
+Blockly.JavaScript['on_mqtt_msg'] = function(b) { return Blockly.JavaScript.statementToCode(b, 'DO'); };
+Blockly.JavaScript['get_temp'] = function() { return ['simAPI.getTemp()', Blockly.JavaScript.ORDER_FUNCTION_CALL]; };
+Blockly.JavaScript['get_hum'] = function() { return ['simAPI.getHum()', Blockly.JavaScript.ORDER_FUNCTION_CALL]; };
+Blockly.JavaScript['get_light'] = function() { return ['simAPI.getLight()', Blockly.JavaScript.ORDER_FUNCTION_CALL]; };
+Blockly.JavaScript['get_sound'] = function() { return ['simAPI.getSound()', Blockly.JavaScript.ORDER_FUNCTION_CALL]; };
+Blockly.JavaScript['get_rain'] = function() { return ['simAPI.getRain()', Blockly.JavaScript.ORDER_FUNCTION_CALL]; };
+Blockly.JavaScript['get_count'] = function() { return ['simAPI.getCount()', Blockly.JavaScript.ORDER_FUNCTION_CALL]; };
+Blockly.JavaScript['get_tag_uid'] = function() { return ['simAPI.getTagUid()', Blockly.JavaScript.ORDER_FUNCTION_CALL]; };
+Blockly.JavaScript['get_tag_name'] = function() { return ['simAPI.getTagName()', Blockly.JavaScript.ORDER_FUNCTION_CALL]; };
+Blockly.JavaScript['is_auth'] = function() { return ['simAPI.isAuth()', Blockly.JavaScript.ORDER_FUNCTION_CALL]; };
+Blockly.JavaScript['mqtt_pub'] = function(b) { var t = b.getFieldValue('TOPIC'), p = Blockly.JavaScript.valueToCode(b, 'PAYLOAD', Blockly.JavaScript.ORDER_NONE) || "''"; return 'simAPI.mqttPub("' + t + '", ' + p + ');\n'; };
+Blockly.JavaScript['mqtt_sub'] = function(b) { return 'simAPI.mqttSub("' + b.getFieldValue('TOPIC') + '");\n'; };
+Blockly.JavaScript['mqtt_topic_v'] = function() { return ['simAPI.mqttTopic()', Blockly.JavaScript.ORDER_FUNCTION_CALL]; };
+Blockly.JavaScript['mqtt_payload_v'] = function() { return ['simAPI.mqttPayload()', Blockly.JavaScript.ORDER_FUNCTION_CALL]; };
+Blockly.JavaScript['lcd_show'] = function(b) { var t = Blockly.JavaScript.valueToCode(b, 'TEXT', Blockly.JavaScript.ORDER_NONE) || "''"; return 'simAPI.lcdShow(' + t + ');\n'; };
+Blockly.JavaScript['lcd_clr'] = function() { return 'simAPI.lcdClear();\n'; };
+Blockly.JavaScript['led_g'] = function(b) { return 'simAPI.setLedG("' + b.getFieldValue('S') + '");\n'; };
+Blockly.JavaScript['led_r'] = function(b) { return 'simAPI.setLedR("' + b.getFieldValue('S') + '");\n'; };
+Blockly.JavaScript['buz'] = function(b) { return 'simAPI.setBuzzer("' + b.getFieldValue('S') + '");\n'; };
+Blockly.JavaScript['buz_beep'] = function(b) { return 'simAPI.buzzerBeep(' + b.getFieldValue('D') + ');\n'; };
+Blockly.JavaScript['gate_c'] = function(b) { return 'simAPI.setGate("' + b.getFieldValue('S') + '");\n'; };
+Blockly.JavaScript['relay_c'] = function(b) { return 'simAPI.setRelay("' + b.getFieldValue('S') + '");\n'; };
+Blockly.JavaScript['servo_set'] = function(b) { return 'simAPI.setServo(' + b.getFieldValue('ANGLE') + ');\n'; };
+Blockly.JavaScript['wait_s'] = function(b) { return 'await simAPI.waitSec(' + b.getFieldValue('D') + ');\n'; };
+
+const toolboxXml = `<xml xmlns="https://developers.google.com/blockly/xml">
 <category name="📡 事件" colour="230"><block type="on_start"></block><block type="on_sensor"></block><block type="on_mqtt_msg"></block></category>
 <category name="📊 传感器数据" colour="160"><block type="get_temp"></block><block type="get_hum"></block><block type="get_light"></block><block type="get_sound"></block><block type="get_rain"></block><block type="get_count"></block></category>
 <category name="🏷 RFID" colour="160"><block type="get_tag_uid"></block><block type="get_tag_name"></block><block type="is_auth"></block></category>
@@ -456,7 +572,7 @@ function initBlockly(){blocklyWorkspace=Blockly.inject('blocklyArea',{toolbox:to
 
 // ==================== 运行 & 日志 ====================
 function updateCodeOutput(msg){const el=document.getElementById('codeOutput'),lines=el.textContent.split('\n').filter(l=>l.trim()&&!l.startsWith('//'));lines.push(`[${new Date().toLocaleTimeString()}] ${msg}`);if(lines.length>12)lines.splice(0,lines.length-12);el.innerHTML='<span class="label">// 运行日志</span>'+lines.join('\n');el.scrollTop=el.scrollHeight}
-async function runProgram(){if(isRunning)return;const btn=document.getElementById('btnRun'),btnStop=document.getElementById('btnStop');const code=Blockly.JavaScript.workspaceToCode(blocklyWorkspace);document.getElementById('codeOutput').innerHTML='<span class="label">// 生成的代码</span>'+(code||'// 无代码');if(!code.trim())return;isRunning=true;btn.classList.add('running');btn.textContent='⏳ 运行中...';btnStop.style.display='';while(isRunning){try{await eval('(async function(){\n'+code+'\n})()');updateCodeOutput('--- 新一轮循环 ---')}catch(e){updateCodeOutput('❌ 错误: '+e.message);break}await new Promise(r=>setTimeout(r,1500))}btn.classList.remove('running');btn.textContent='▶ 运行程序';btnStop.style.display='none'}
+async function runProgram(){if(isRunning)return;const btn=document.getElementById('btnRun'),btnStop=document.getElementById('btnStop');const code=Blockly.JavaScript.workspaceToCode(blocklyWorkspace);document.getElementById('codeOutput').innerHTML='<span class="label">// 生成的代码</span>\n'+(code||'// 无代码');if(!code.trim()){updateCodeOutput('⚠ 请先搭建积木程序');return}isRunning=true;btn.classList.add('running');btn.textContent='⏳ 运行中...';btnStop.style.display='';while(isRunning){try{await eval('(async function(){\n'+code+'\n})()');updateCodeOutput('--- 新一轮循环 ---')}catch(e){updateCodeOutput('❌ 错误: '+e.message);break}await new Promise(r=>setTimeout(r,1500))}btn.classList.remove('running');btn.textContent='▶ 运行程序';btnStop.style.display='none'}
 function stopProgram(){const btn=document.getElementById('btnRun');isRunning=false;btn.classList.remove('running');btn.textContent='▶ 运行程序';document.getElementById('btnStop').style.display='none';updateCodeOutput('⏹ 程序已停止')}
 
 // ==================== 面板缩放 ====================

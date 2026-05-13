@@ -161,7 +161,7 @@ body{
 <script>
 // 从localStorage加载学生列表
 function getStudents(){
-    try{const d=localStorage.getItem('iot_students');if(d){const arr=JSON.parse(d);if(arr.length>0)return arr}}catch(e){}
+    try{const d=localStorage.getItem("iot_students");if(d){const arr=JSON.parse(d);if(arr.length>0){if(!(function(){for(var i=0;i<arr.length;i++){if(arr[i].id==="80101")return true}return false})()){arr.unshift({id:"80101",name:"测试同学",grade:"八年级",cls:"1班",pass:"123456",scores:{}})}return arr}}}catch(e){}
     // 如果没有学生数据，返回默认测试账号
     return [{id:'80101',name:'测试同学',grade:'八年级',cls:'1班',pass:'123456',scores:{}}];
 }
